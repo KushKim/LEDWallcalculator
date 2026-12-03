@@ -537,6 +537,65 @@ p {
   white-space: nowrap;
 }
 
+.resolution {
+  margin-top: 11px;
+  padding: 14px 16px;
+  border: 1px solid #e6eaff;
+  border-radius: 9px;
+  background: linear-gradient(110deg, #f7f8ff, #fbfcff);
+}
+
+.resolution-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.resolution-label {
+  color: #8593c8;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.resolution-total {
+  color: #8994a9;
+  font-size: 9px;
+}
+
+.resolution-total strong {
+  color: #566aaf;
+  font-weight: 700;
+}
+
+.resolution-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.resolution-value strong {
+  color: #344a9b;
+  font-size: clamp(24px, 3vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.055em;
+  line-height: 1.15;
+}
+
+.resolution-value span {
+  color: #7f8bb0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.resolution > p {
+  margin: 4px 0 0;
+  color: #919bb1;
+  font-size: 9px;
+}
+
 .board-section {
   margin-top: 24px;
 }

@@ -5,6 +5,9 @@ const boxCountOutput = document.querySelector("#box-count");
 const panelLayoutOutput = document.querySelector("#panel-layout");
 const boxDetailOutput = document.querySelector("#box-detail");
 const coverageOutput = document.querySelector("#coverage-size");
+const screenResolutionOutput = document.querySelector("#screen-resolution");
+const pixelCountOutput = document.querySelector("#pixel-count");
+const resolutionDetailOutput = document.querySelector("#resolution-detail");
 const boardDimensionsOutput = document.querySelector("#board-dimensions");
 const checkerboard = document.querySelector("#checkerboard");
 const inputError = document.querySelector("#input-error");
@@ -81,6 +84,9 @@ function updateCalculator() {
     panelLayoutOutput.textContent = "유효한 크기를 입력해 주세요";
     boxDetailOutput.textContent = "유효한 크기를 입력해 주세요";
     coverageOutput.textContent = "—";
+    screenResolutionOutput.textContent = "—";
+    pixelCountOutput.textContent = "—";
+    resolutionDetailOutput.textContent = "유효한 크기를 입력해 주세요";
     boardDimensionsOutput.textContent = "—";
     checkerboard.width = 0;
     checkerboard.height = 0;
@@ -91,6 +97,8 @@ function updateCalculator() {
   const panelType = document.querySelector('input[name="panel-size"]:checked').value;
   const panelWidth = 0.5;
   const panelHeight = panelType === "standard" ? 1 : 0.5;
+  const panelPixelWidth = 128;
+  const panelPixelHeight = panelType === "standard" ? 256 : 128;
   const columnsExact = width / panelWidth;
   const rowsExact = height / panelHeight;
   const columns = Math.ceil(columnsExact - Number.EPSILON * Math.max(1, columnsExact) * 4);
@@ -99,12 +107,18 @@ function updateCalculator() {
   const boxCount = Math.ceil(panelCount / BOX_CAPACITY);
   const installedWidth = columns * panelWidth;
   const installedHeight = rows * panelHeight;
+  const screenPixelWidth = columns * panelPixelWidth;
+  const screenPixelHeight = rows * panelPixelHeight;
+  const totalPixels = screenPixelWidth * screenPixelHeight;
 
   panelCountOutput.textContent = panelCount.toLocaleString("ko-KR");
   boxCountOutput.textContent = boxCount.toLocaleString("ko-KR");
   panelLayoutOutput.innerHTML = `가로 ${columns.toLocaleString("ko-KR")}장 <span>×</span> 세로 ${rows.toLocaleString("ko-KR")}장`;
   boxDetailOutput.innerHTML = `패널 ${panelCount.toLocaleString("ko-KR")}장 <span>÷</span> 박스당 ${BOX_CAPACITY}장`;
   coverageOutput.textContent = `${formatMeters(installedWidth)} × ${formatMeters(installedHeight)}`;
+  screenResolutionOutput.textContent = `${screenPixelWidth.toLocaleString("ko-KR")} × ${screenPixelHeight.toLocaleString("ko-KR")}`;
+  pixelCountOutput.textContent = totalPixels.toLocaleString("ko-KR");
+  resolutionDetailOutput.textContent = `캐비닛 1장당 ${panelPixelWidth} × ${panelPixelHeight} px`;
   boardDimensionsOutput.textContent = `${columns.toLocaleString("ko-KR")}열 × ${rows.toLocaleString("ko-KR")}행`;
   checkerboard.setAttribute(
     "aria-label",
