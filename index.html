@@ -20,10 +20,17 @@
     <script src="js/supabase-api.js" defer></script>
     <script src="js/backup.js" defer></script>
     <script src="js/project-data.js" defer></script>
+    <script src="js/projects.js" defer></script>
+    <script src="js/materials.js" defer></script>
+    <script src="js/history.js" defer></script>
+    <script src="js/controllers.js" defer></script>
+    <script src="js/roles.js" defer></script>
     <script src="js/advanced-calculators.js" defer></script>
     <script src="js/calculator.js" defer></script>
     <script src="js/printer.js" defer></script>
     <script src="js/inventory.js" defer></script>
+    <script src="js/panel-diagram.js" defer></script>
+    <script src="js/utils.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -226,6 +233,27 @@
               <span id="board-dimensions">8열 × 3행</span>
               <button class="button button-secondary" id="download-layout-button" type="button">배치도 PNG 저장</button>
             </div>
+            <section class="panel-connection-diagrams" aria-labelledby="connection-diagrams-title">
+              <div>
+                <h3 id="connection-diagrams-title">패널 연결도</h3>
+                <p>선택한 배선 방식에 따른 점퍼 연결 예시입니다. 전원 인입 위치는 참고용으로 표시합니다.</p>
+              </div>
+              <div class="connection-diagram-grid">
+                <figure class="connection-diagram">
+                  <figcaption><strong>데이터 연결</strong><span>파랑 · 신호 진행 방향</span></figcaption>
+                  <div class="connection-diagram-scroll">
+                    <svg id="data-connection-diagram" aria-label="LED 패널 데이터 연결도"></svg>
+                  </div>
+                </figure>
+                <figure class="connection-diagram">
+                  <figcaption><strong>전원 연결</strong><span>주황 · 전원 인입 위치</span></figcaption>
+                  <div class="connection-diagram-scroll">
+                    <svg id="power-connection-diagram" aria-label="LED 패널 전원 연결도"></svg>
+                  </div>
+                </figure>
+              </div>
+              <p class="safety-notice">연결도는 배선 수량과 배치 이해를 돕는 개략도이며 실제 연결 설계가 아닙니다. 제조사 배선 지침과 현장 전기 담당자의 설계를 따르세요.</p>
+            </section>
           </div>
         </section>
 
@@ -584,6 +612,21 @@
             <small id="print-controller-summary">컨트롤러 미선택 · 번호는 신호 연결 순서</small>
           </div>
           <canvas class="print-checkerboard" id="print-checkerboard" role="img" aria-label="인쇄용 LED 캐비닛 배치도"></canvas>
+        </section>
+
+        <section class="print-connection-diagrams" aria-label="패널 데이터 및 전원 연결도">
+          <h2>패널 연결도</h2>
+          <div class="print-connection-grid">
+            <figure>
+              <figcaption>데이터 연결 (파랑)</figcaption>
+              <svg id="print-data-connection-diagram" aria-label="인쇄용 LED 패널 데이터 연결도"></svg>
+            </figure>
+            <figure>
+              <figcaption>전원 연결 (주황)</figcaption>
+              <svg id="print-power-connection-diagram" aria-label="인쇄용 LED 패널 전원 연결도"></svg>
+            </figure>
+          </div>
+          <small>개략도이며 실제 연결 설계가 아닙니다. 제조사 지침 및 현장 전기 설계를 따르세요.</small>
         </section>
 
         <div class="print-list-heading">

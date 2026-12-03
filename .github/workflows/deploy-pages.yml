@@ -33,14 +33,7 @@ jobs:
       - name: Check JavaScript and run focused tests
         run: |
           node --check app.js
-          node --check js/auth.js
-          node --check js/supabase-api.js
-          node --check js/backup.js
-          node --check js/project-data.js
-          node --check js/advanced-calculators.js
-          node --check js/calculator.js
-          node --check js/printer.js
-          node --check js/inventory.js
+          for file in js/*.js; do node --check "$file"; done
           node --test tests/*.test.cjs
           python3 - <<'PY'
           from html.parser import HTMLParser

@@ -18,6 +18,17 @@ test("provides unique element IDs and loads required modules before the app", ()
   assert.ok(scripts.indexOf("js/printer.js") < scripts.indexOf("app.js"));
   assert.ok(scripts.indexOf("js/inventory.js") < scripts.indexOf("app.js"));
   assert.ok(scripts.indexOf("js/advanced-calculators.js") < scripts.indexOf("app.js"));
+  assert.ok(scripts.indexOf("js/projects.js") < scripts.indexOf("app.js"));
+  assert.ok(scripts.indexOf("js/materials.js") < scripts.indexOf("app.js"));
+  assert.ok(scripts.indexOf("js/history.js") < scripts.indexOf("app.js"));
+  assert.ok(scripts.indexOf("js/controllers.js") < scripts.indexOf("app.js"));
+  assert.ok(scripts.indexOf("js/roles.js") < scripts.indexOf("app.js"));
+  assert.ok(scripts.indexOf("js/panel-diagram.js") < scripts.indexOf("app.js"));
+  assert.ok(scripts.indexOf("js/utils.js") < scripts.indexOf("app.js"));
+  assert.match(html, /id="data-connection-diagram"/);
+  assert.match(html, /id="power-connection-diagram"/);
+  assert.match(html, /id="print-data-connection-diagram"/);
+  assert.match(html, /id="print-power-connection-diagram"/);
 });
 
 test("uses the calculated panel dimensions when drawing the checkerboard", () => {

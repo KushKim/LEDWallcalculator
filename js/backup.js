@@ -234,5 +234,24 @@
     return { valid: errors.length === 0, errors };
   }
 
-  window.Backup = { validate };
+  function createBackupApi(request) {
+    function exportFull() {
+      return request("/rest/v1/rpc/export_full_backup", {
+        method: "POST",
+        body: {},
+      });
+    }
+
+    function restore(backup) {
+      const rpc = backup.schemaVersion === 3 ? "restore_full_backup" : "restore_backup";
+      return request(`/rest/v1/rpc/${rpc}`, {
+        method: "POST",
+        body: { p_backup: backup },
+      });
+    }
+
+    return { exportFull, restore };
+  }
+
+  window.Backup = { validate, createBackupApi };
 })();

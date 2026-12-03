@@ -53,6 +53,20 @@ test("accepts an exported backup with valid projects and materials", () => {
   assert.equal(result.errors.length, 0);
 });
 
+test("backup API selects the compatible restore RPC by schema version", async () => {
+  const calls = [];
+  const api = window.Backup.createBackupApi(async (url, options) => {
+    calls.push({ url, options });
+    return {};
+  });
+  await api.exportFull();
+  await api.restore({ schemaVersion: 3 });
+  await api.restore({ schemaVersion: 2 });
+  assert.equal(calls[0].url, "/rest/v1/rpc/export_full_backup");
+  assert.equal(calls[1].url, "/rest/v1/rpc/restore_full_backup");
+  assert.equal(calls[2].url, "/rest/v1/rpc/restore_backup");
+});
+
 test("rejects malformed, duplicate, and out-of-range backup records", () => {
   const backup = validBackup();
   backup.projects[0].wall_width = -1;

@@ -867,6 +867,127 @@ p {
   font-weight: 600;
 }
 
+.panel-connection-diagrams {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #edf0f5;
+}
+
+.panel-connection-diagrams h3 {
+  margin: 0 0 4px;
+  color: #33405a;
+  font-size: 12px;
+}
+
+.panel-connection-diagrams > div:first-child p,
+.panel-connection-diagrams > .safety-notice {
+  margin: 0;
+  color: #8792a5;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.connection-diagram-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.connection-diagram {
+  min-width: 0;
+  margin: 0;
+  padding: 9px;
+  border: 1px solid #e8ebf3;
+  border-radius: 9px;
+  background: #fbfcfe;
+}
+
+.connection-diagram figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 7px;
+  color: #64718a;
+  font-size: 9px;
+}
+
+.connection-diagram figcaption strong {
+  color: #33405a;
+}
+
+.connection-diagram-scroll {
+  overflow: auto;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.connection-diagram-scroll svg {
+  display: block;
+  width: auto;
+  min-width: 220px;
+  max-width: 1200px;
+  height: auto;
+}
+
+.diagram-edge {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+
+.diagram-edge-data {
+  stroke: #3974d8;
+}
+
+.diagram-edge-power {
+  stroke: #e48635;
+  stroke-width: 3;
+}
+
+.diagram-arrow-data {
+  fill: #3974d8;
+}
+
+.diagram-panel {
+  fill: #f3f6fc;
+  stroke: #aebbd2;
+  stroke-width: 1.2;
+}
+
+.diagram-panel-number {
+  fill: #394862;
+  font-family: sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.diagram-feed-line {
+  stroke: #e48635;
+  stroke-width: 2;
+}
+
+.diagram-feed-marker {
+  fill: #fff2e4;
+  stroke: #d66b19;
+  stroke-width: 2;
+}
+
+.diagram-feed-count {
+  fill: #783a0c;
+  font-family: sans-serif;
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.diagram-message {
+  fill: #78859b;
+  font-family: sans-serif;
+  font-size: 12px;
+}
+
 .summary-card > .section-heading {
   margin-bottom: 19px;
 }
@@ -1752,6 +1873,51 @@ p {
   object-fit: contain;
 }
 
+.print-connection-diagrams {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid #e0e5ef;
+  border-radius: 8px;
+}
+
+.print-connection-diagrams h2 {
+  margin: 0 0 6px;
+  color: #263a61;
+  font-size: 9pt;
+}
+
+.print-connection-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.print-connection-grid figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.print-connection-grid figcaption {
+  margin-bottom: 4px;
+  color: #52617b;
+  font-size: 7pt;
+  font-weight: 700;
+}
+
+.print-connection-grid svg {
+  display: block;
+  width: 100%;
+  max-height: 35mm;
+  object-fit: contain;
+}
+
+.print-connection-diagrams > small {
+  display: block;
+  margin-top: 4px;
+  color: #65748c;
+  font-size: 6.5pt;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -1912,6 +2078,14 @@ p {
 
   .print-preview-paper .print-layout {
     gap: 6px;
+  }
+
+  .connection-diagram-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .print-connection-grid {
+    gap: 5px;
   }
 
   .print-preview-paper .print-checkerboard {
