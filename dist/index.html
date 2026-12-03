@@ -5,37 +5,69 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="LED 월 크기와 패널 규격을 입력해 필요한 패널 수, 박스 수, 체커보드를 확인하세요."
+      content="LED 월 설치에 필요한 패널, 케이블, 부자재를 계산하고 한 장의 물품준비서로 인쇄하세요."
     />
-    <title>LED 월 계산기</title>
+    <title>LED 월 물품준비서</title>
     <link rel="stylesheet" href="styles.css" />
+    <script src="supabase-config.js"></script>
     <script src="app.js" defer></script>
   </head>
   <body>
     <main class="page-shell">
-      <header class="topbar">
-        <a class="brand" href="#" aria-label="LED 월 계산기 홈">
+      <header class="topbar screen-only">
+        <a class="brand" href="#" aria-label="월메이트 홈">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span>WALL<span class="brand-light">MATE</span></span>
         </a>
-        <span class="topbar-note"><span class="status-dot"></span> 현장 준비 도구</span>
+        <span class="topbar-note"><span class="status-dot"></span> LED WALL · 현장 준비</span>
       </header>
 
-      <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow">LED WALL PLANNER</p>
-        <h1 id="page-title">벽 크기만 입력하면,<br /><span>준비할 수량을 알려드려요.</span></h1>
-        <p class="intro-copy">
-          설치할 LED 월의 가로와 세로를 입력하고, 사용할 패널 규격을 선택해 보세요.
-        </p>
+      <section class="intro screen-only" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">LED WALL · PREPARATION SHEET</p>
+          <h1 id="page-title">현장에 필요한 모든 것,<br /><span>한 장으로 준비하세요.</span></h1>
+          <p class="intro-copy">LED 월 크기부터 케이블과 부자재까지 계산해 인쇄용 준비서를 만듭니다.</p>
+        </div>
+        <button class="button button-primary print-button" id="print-button" type="button">
+          <span aria-hidden="true">↗</span> 준비서 인쇄
+        </button>
       </section>
 
-      <div class="workspace">
-        <section class="card input-card" aria-labelledby="input-title">
+      <section class="card job-card screen-only" aria-labelledby="job-title">
+        <div class="section-heading">
+          <div class="step-number">01</div>
+          <div>
+            <h2 id="job-title">현장 정보</h2>
+            <p>준비서 상단에 표시할 프로젝트 정보를 입력하세요.</p>
+          </div>
+        </div>
+        <div class="job-fields">
+          <label class="text-field">
+            <span>프로젝트명</span>
+            <input id="project-name" type="text" maxlength="80" placeholder="예: 신제품 발표회 LED 월" />
+          </label>
+          <label class="text-field">
+            <span>장소</span>
+            <input id="venue" type="text" maxlength="80" placeholder="행사장 또는 설치 장소" />
+          </label>
+          <label class="text-field date-field">
+            <span>행사 날짜</span>
+            <input id="event-date" type="date" />
+          </label>
+          <label class="text-field">
+            <span>담당자</span>
+            <input id="contact-name" type="text" maxlength="40" placeholder="현장 담당자" />
+          </label>
+        </div>
+      </section>
+
+      <div class="workspace screen-only">
+        <section class="card input-card" aria-labelledby="wall-title">
           <div class="section-heading">
-            <div class="step-number">01</div>
+            <div class="step-number">02</div>
             <div>
-              <h2 id="input-title">LED 월 크기</h2>
-              <p>설치할 벽의 크기를 미터 단위로 입력하세요.</p>
+              <h2 id="wall-title">LED 월 구성</h2>
+              <p>설치 크기와 캐비닛 규격을 선택하세요.</p>
             </div>
           </div>
 
@@ -60,99 +92,246 @@
           <p class="input-error" id="input-error" role="alert" hidden>가로와 세로를 0.1 ~ 100m 사이로 입력해 주세요.</p>
 
           <div class="panel-heading">
-            <h3>패널 규격</h3>
-            <span>사용할 패널을 선택하세요</span>
+            <h3>캐비닛 규격</h3>
+            <span>패널마다 해상도가 달라요</span>
           </div>
-          <div class="panel-options" role="radiogroup" aria-label="패널 규격">
+          <div class="panel-options" role="radiogroup" aria-label="캐비닛 규격">
             <label class="panel-option selected">
               <input type="radio" name="panel-size" value="standard" checked />
               <span class="radio-indicator" aria-hidden="true"></span>
               <span class="panel-shape portrait" aria-hidden="true"></span>
               <span class="panel-copy">
-                <strong>기본 패널</strong>
-                <small>가로 0.5m <b>×</b> 세로 1m</small>
+                <strong>500 × 1000mm</strong>
+                <small>128 × 256px · 박스당 10장</small>
               </span>
-              <span class="recommended">기본</span>
+                <span class="recommended">기본</span>
             </label>
             <label class="panel-option">
               <input type="radio" name="panel-size" value="square" />
               <span class="radio-indicator" aria-hidden="true"></span>
               <span class="panel-shape square" aria-hidden="true"></span>
               <span class="panel-copy">
-                <strong>정사각형 패널</strong>
-                <small>가로 0.5m <b>×</b> 세로 0.5m</small>
+                <strong>500 × 500mm</strong>
+                <small>128 × 128px · 박스당 10장</small>
               </span>
             </label>
           </div>
-          <div class="box-note">
-            <span class="box-icon" aria-hidden="true">▦</span>
-            <span>패널은 <strong>한 박스에 10장</strong>씩 포장되어 있어요.</span>
-          </div>
-        </section>
 
-        <section class="card results-card" aria-labelledby="results-title">
-          <div class="section-heading result-heading">
-            <div class="step-number">02</div>
-            <div>
-              <h2 id="results-title">준비 수량</h2>
-              <p>입력한 크기에 맞춰 필요한 수량을 계산했어요.</p>
-            </div>
-            <span class="live-badge"><span class="status-dot"></span> 실시간 계산</span>
-          </div>
-
-          <div class="result-grid" aria-live="polite" aria-atomic="true">
-            <article class="result-tile primary-result">
-              <span class="result-label">필요한 LED 패널</span>
-              <div class="result-value"><strong id="panel-count">24</strong><span>장</span></div>
-              <p id="panel-layout">가로 8장 <span>×</span> 세로 3장</p>
-            </article>
-            <article class="result-tile box-result">
-              <span class="result-label">챙겨갈 박스</span>
-              <div class="result-value"><strong id="box-count">3</strong><span>박스</span></div>
-              <p id="box-detail">패널 24장 <span>÷</span> 박스당 10장</p>
-            </article>
-          </div>
-
-          <div class="coverage">
-            <span class="coverage-icon" aria-hidden="true">↗</span>
-            <p>패널 설치 후 실제 크기 <strong id="coverage-size">4m × 3m</strong></p>
-            <span class="coverage-note">패널 단위 올림 적용</span>
-          </div>
-
-          <div class="resolution">
-            <div class="resolution-topline">
-              <span class="resolution-label">SCREEN RESOLUTION</span>
-              <span class="resolution-total"><strong id="pixel-count">786,432</strong> pixels</span>
-            </div>
-            <div class="resolution-value">
-              <strong id="screen-resolution">1024 × 768</strong>
-              <span>px</span>
-            </div>
-            <p id="resolution-detail">캐비닛 1장당 128 × 256 px</p>
-          </div>
-
-          <div class="board-section">
-            <div class="board-heading">
+          <div class="checkerboard-block">
+            <div class="subheading">
               <div>
-                <h3>체커보드 미리보기</h3>
-                <p>패널을 교차로 켜서 테스트할 때 참고하세요.</p>
+                <h3>체커보드 배치</h3>
+                <p>밝은 칸과 어두운 칸을 교차로 테스트하세요.</p>
               </div>
-              <span class="board-legend"><i></i> LED 패널</span>
+              <span class="board-legend"><i></i> LED 캐비닛</span>
             </div>
             <div class="checkerboard-frame">
-              <canvas id="checkerboard" role="img" aria-label="LED 패널 체커보드 미리보기"></canvas>
+              <canvas id="checkerboard" role="img" aria-label="LED 캐비닛 체커보드 미리보기"></canvas>
             </div>
             <div class="board-footer">
               <span id="board-dimensions">8열 × 3행</span>
-              <span>밝은 칸부터 테스트해 보세요</span>
+              <span>캐비닛 배열 미리보기</span>
             </div>
+          </div>
+        </section>
+
+        <section class="card summary-card" aria-labelledby="summary-title">
+          <div class="section-heading">
+            <div class="step-number">03</div>
+            <div>
+              <h2 id="summary-title">자동 계산 결과</h2>
+              <p>캐비닛 간 점퍼는 패널 배열에 맞춰 계산합니다.</p>
+            </div>
+          </div>
+
+          <div class="summary-metrics" aria-live="polite" aria-atomic="true">
+            <article class="metric metric-panels">
+              <span>LED 캐비닛</span>
+              <strong><b id="panel-count">24</b><small>장</small></strong>
+              <p id="panel-layout">가로 8장 × 세로 3장</p>
+            </article>
+            <article class="metric">
+              <span>패널 박스</span>
+              <strong><b id="box-count">3</b><small>박스</small></strong>
+              <p>박스당 10장 기준</p>
+            </article>
+          </div>
+
+          <div class="spec-list">
+            <div class="spec-row">
+              <span>실제 설치 크기</span>
+              <strong id="coverage-size">4m × 3m</strong>
+            </div>
+            <div class="spec-row">
+              <span>화면 해상도</span>
+              <strong><span id="screen-resolution">1,024 × 768</span> px</strong>
+            </div>
+            <div class="spec-row">
+              <span>총 픽셀</span>
+              <strong id="pixel-count">786,432</strong>
+            </div>
+            <div class="spec-row">
+              <span>패널 간 점퍼</span>
+              <strong id="jumper-count">21개씩</strong>
+            </div>
+          </div>
+
+          <div class="cable-callout">
+            <span class="cable-icon" aria-hidden="true">↔</span>
+            <p>이더콘·파워콘은 행마다 패널 사이를 연결하는 수량입니다.<br /><strong>컨트롤러 인입선과 전원 인입선은 별도 준비</strong>해 주세요.</p>
           </div>
         </section>
       </div>
 
-      <footer class="page-footer">
+      <section class="card materials-card screen-only" aria-labelledby="materials-title">
+        <div class="section-heading materials-heading">
+          <div class="step-number">04</div>
+          <div>
+            <h2 id="materials-title">부자재 준비</h2>
+            <p>이더콘·파워콘은 자동 계산하고, 나머지 자재는 목록에서 추가하세요.</p>
+          </div>
+          <span class="db-status" id="db-status" role="status">DB 연결 확인 중</span>
+        </div>
+
+        <div class="material-columns">
+          <section class="material-panel" aria-labelledby="material-add-title">
+            <h3 id="material-add-title">준비서에 자재 추가</h3>
+            <p class="panel-description">DB 자재 목록에서 필요한 항목과 수량을 선택하세요.</p>
+            <div class="material-add-fields">
+              <label class="text-field material-select-field">
+                <span>자재 목록</span>
+                <select id="material-select" disabled>
+                  <option value="">DB에 연결 후 자재를 불러옵니다</option>
+                </select>
+              </label>
+              <label class="text-field quantity-field">
+                <span>수량</span>
+                <input id="material-quantity" type="number" min="0.01" step="0.01" value="1" inputmode="decimal" />
+              </label>
+              <button class="button button-secondary add-material-button" id="add-material-button" type="button" disabled>준비서에 추가</button>
+            </div>
+            <div class="material-list" id="material-list" aria-live="polite">
+              <p class="empty-note">자재를 추가하면 인쇄 준비서에 포함됩니다.</p>
+            </div>
+          </section>
+
+          <section class="material-panel catalog-panel" aria-labelledby="catalog-title">
+            <h3 id="catalog-title">자재 DB에 새 자재 등록</h3>
+            <p class="panel-description">등록한 자재는 다음 준비서에서도 선택해 사용할 수 있어요.</p>
+            <form id="catalog-form" class="catalog-form">
+              <label class="text-field">
+                <span>자재명</span>
+                <input id="catalog-name" type="text" maxlength="80" placeholder="예: HDMI 케이블 10m" required />
+              </label>
+              <div class="catalog-row">
+                <label class="text-field">
+                  <span>분류</span>
+                  <input id="catalog-category" type="text" maxlength="40" placeholder="영상 / 전원 / 설치" value="기타" />
+                </label>
+                <label class="text-field unit-field">
+                  <span>단위</span>
+                  <input id="catalog-unit" type="text" maxlength="20" placeholder="개, 세트, 롤" value="개" required />
+                </label>
+              </div>
+              <label class="text-field">
+                <span>규격 / 메모 <small>선택</small></span>
+                <input id="catalog-notes" type="text" maxlength="120" placeholder="예: 4K 지원, 예비용" />
+              </label>
+              <button class="button button-primary catalog-submit" id="catalog-submit" type="submit" disabled>DB에 자재 저장</button>
+            </form>
+          </section>
+        </div>
+
+        <section class="database-access" aria-labelledby="database-access-title">
+          <div class="database-access-copy">
+            <strong id="database-access-title">자재 DB 접속</strong>
+            <span id="database-help">Supabase 프로젝트와 접속 설정이 필요합니다.</span>
+          </div>
+          <form id="login-form" class="login-form">
+            <label class="sr-only" for="login-email">이메일</label>
+            <input id="login-email" type="email" placeholder="Supabase 계정 이메일" autocomplete="username" required disabled />
+            <label class="sr-only" for="login-password">비밀번호</label>
+            <input id="login-password" type="password" placeholder="비밀번호" autocomplete="current-password" required disabled />
+            <button class="button button-dark" id="login-button" type="submit" disabled>로그인</button>
+            <button class="button button-secondary logout-button" id="logout-button" type="button" hidden>로그아웃</button>
+          </form>
+        </section>
+      </section>
+
+      <section class="print-sheet" id="print-sheet" aria-labelledby="print-title">
+        <header class="print-header">
+          <div>
+            <p class="print-eyebrow">LED WALL · FIELD PREPARATION</p>
+            <h1 id="print-title">물품 준비서</h1>
+          </div>
+          <div class="document-stamp">
+            <span>준비서</span>
+            <strong id="print-date"></strong>
+          </div>
+        </header>
+
+        <div class="print-project">
+          <h2 id="print-project-name">LED 월 설치</h2>
+          <div class="print-meta">
+            <span><b>장소</b><strong id="print-venue">미입력</strong></span>
+            <span><b>행사일</b><strong id="print-event-date">미정</strong></span>
+            <span><b>담당자</b><strong id="print-contact">미입력</strong></span>
+          </div>
+        </div>
+
+        <section class="print-wall-summary" aria-label="LED 월 계산 결과">
+          <div class="print-spec">
+            <span>LED 월 크기</span>
+            <strong id="print-wall-size">4m × 3m</strong>
+            <small id="print-coverage-size">실제 설치 4m × 3m</small>
+          </div>
+          <div class="print-spec">
+            <span>캐비닛 구성</span>
+            <strong id="print-cabinet-layout">500 × 1000mm</strong>
+            <small id="print-cabinet-count">8열 × 3행 · 24장</small>
+          </div>
+          <div class="print-spec">
+            <span>화면 해상도</span>
+            <strong id="print-resolution">1,024 × 768 px</strong>
+            <small><span id="print-pixel-count">786,432</span> pixels · <span id="print-box-count">3박스 · 박스당 10장</span></small>
+          </div>
+        </section>
+
+        <div class="print-list-heading">
+          <div>
+            <p class="print-eyebrow">PACKING CHECKLIST</p>
+            <h2>챙길 물품 목록</h2>
+          </div>
+          <span id="print-item-count">총 2개 항목</span>
+        </div>
+
+        <table class="packing-table">
+          <thead>
+            <tr>
+              <th class="col-index">No.</th>
+              <th>분류</th>
+              <th>물품명</th>
+              <th>규격 / 비고</th>
+              <th class="col-quantity">수량</th>
+              <th class="col-check">확인</th>
+            </tr>
+          </thead>
+          <tbody id="packing-list"></tbody>
+        </table>
+
+        <div class="print-notes">
+          <strong>현장 확인</strong>
+          <span>이더콘·파워콘은 패널 사이 점퍼 기준입니다. 컨트롤러 인입선, 전원 인입선, 전원 분배 및 설치 구조물은 현장 조건에 맞춰 별도로 확인하세요.</span>
+        </div>
+        <footer class="print-footer">
+          <span>WALLMATE · LED WALL PREPARATION</span>
+          <span>출력 전 행사 정보와 자재 수량을 확인하세요.</span>
+        </footer>
+      </section>
+
+      <footer class="page-footer screen-only">
         <span class="footer-mark" aria-hidden="true">✳</span>
-        <span>박스 수는 필요한 패널을 모두 준비할 수 있도록 올림 계산합니다.</span>
+        <span>준비서를 인쇄할 때는 용지 크기 A4, 배율 100%를 권장합니다.</span>
       </footer>
     </main>
   </body>

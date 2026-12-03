@@ -1,24 +1,80 @@
 const widthInput = document.querySelector("#wall-width");
 const heightInput = document.querySelector("#wall-height");
-const panelCountOutput = document.querySelector("#panel-count");
-const boxCountOutput = document.querySelector("#box-count");
-const panelLayoutOutput = document.querySelector("#panel-layout");
-const boxDetailOutput = document.querySelector("#box-detail");
-const coverageOutput = document.querySelector("#coverage-size");
-const screenResolutionOutput = document.querySelector("#screen-resolution");
-const pixelCountOutput = document.querySelector("#pixel-count");
-const resolutionDetailOutput = document.querySelector("#resolution-detail");
-const boardDimensionsOutput = document.querySelector("#board-dimensions");
 const checkerboard = document.querySelector("#checkerboard");
-const inputError = document.querySelector("#input-error");
-const context = checkerboard.getContext("2d");
+const checkerboardContext = checkerboard.getContext("2d");
 const panelOptions = document.querySelectorAll('input[name="panel-size"]');
+const catalogSelect = document.querySelector("#material-select");
+const materialQuantityInput = document.querySelector("#material-quantity");
+const addMaterialButton = document.querySelector("#add-material-button");
+const catalogForm = document.querySelector("#catalog-form");
+const catalogSubmitButton = document.querySelector("#catalog-submit");
+const loginForm = document.querySelector("#login-form");
+const logoutButton = document.querySelector("#logout-button");
+const dbStatus = document.querySelector("#db-status");
+const databaseHelp = document.querySelector("#database-help");
 
 const BOX_CAPACITY = 10;
 const MAX_DIMENSION = 100;
+const SUPABASE_CONFIG = window.APP_CONFIG ?? {};
+
+let currentCalculation = null;
+let accessToken = null;
+let catalogMaterials = [];
+let selectedMaterials = [];
+
+function formatNumber(value) {
+  return value.toLocaleString("ko-KR");
+}
 
 function formatMeters(value) {
   return `${Number(value.toFixed(2))}m`;
+}
+
+function setDbStatus(message, state = "neutral") {
+  dbStatus.textContent = message;
+  dbStatus.dataset.state = state;
+}
+
+function isSupabaseConfigured() {
+  if (typeof SUPABASE_CONFIG.supabaseUrl !== "string" || typeof SUPABASE_CONFIG.supabaseAnonKey !== "string") {
+    return false;
+  }
+
+  try {
+    const url = new URL(SUPABASE_CONFIG.supabaseUrl);
+    return url.protocol === "https:" && SUPABASE_CONFIG.supabaseAnonKey.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function supabaseRequest(path, { method = "GET", body, authenticated = true } = {}) {
+  const headers = {
+    apikey: SUPABASE_CONFIG.supabaseAnonKey,
+    "Content-Type": "application/json",
+  };
+  if (method === "POST") {
+    headers.Prefer = "return=representation";
+  }
+  if (authenticated && accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  } else {
+    headers.Authorization = `Bearer ${SUPABASE_CONFIG.supabaseAnonKey}`;
+  }
+
+  const response = await fetch(`${SUPABASE_CONFIG.supabaseUrl.replace(/\/$/, "")}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const responseText = await response.text();
+  const responseBody = responseText ? JSON.parse(responseText) : null;
+
+  if (!response.ok) {
+    const message = responseBody?.msg ?? responseBody?.message ?? responseBody?.hint ?? `요청 실패 (${response.status})`;
+    throw new Error(message);
+  }
+  return responseBody;
 }
 
 function updateCheckerboard(columns, rows, panelAspectRatio) {
@@ -33,13 +89,13 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
   checkerboard.width = Math.round(width * pixelRatio);
   checkerboard.height = Math.round(height * pixelRatio);
   checkerboard.style.width = `${width}px`;
-  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  context.clearRect(0, 0, width, height);
+  checkerboardContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  checkerboardContext.clearRect(0, 0, width, height);
 
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
-      context.fillStyle = (row + column) % 2 === 0 ? "#e5eaff" : "#526fe7";
-      context.fillRect(
+      checkerboardContext.fillStyle = (row + column) % 2 === 0 ? "#e5eaff" : "#526fe7";
+      checkerboardContext.fillRect(
         column * cellWidth,
         row * cellHeight,
         Math.ceil(cellWidth),
@@ -48,49 +104,82 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
     }
   }
 
-  context.strokeStyle = "rgba(255, 255, 255, 0.82)";
-  context.lineWidth = Math.max(1, Math.min(1.5, cellHeight * 0.035));
+  checkerboardContext.strokeStyle = "rgba(255, 255, 255, 0.82)";
+  checkerboardContext.lineWidth = Math.max(1, Math.min(1.5, cellHeight * 0.035));
   for (let column = 0; column <= columns; column += 1) {
     const x = Math.round(column * cellWidth) + 0.5;
-    context.beginPath();
-    context.moveTo(x, 0);
-    context.lineTo(x, height);
-    context.stroke();
+    checkerboardContext.beginPath();
+    checkerboardContext.moveTo(x, 0);
+    checkerboardContext.lineTo(x, height);
+    checkerboardContext.stroke();
   }
   for (let row = 0; row <= rows; row += 1) {
     const y = Math.round(row * cellHeight) + 0.5;
-    context.beginPath();
-    context.moveTo(0, y);
-    context.lineTo(width, y);
-    context.stroke();
+    checkerboardContext.beginPath();
+    checkerboardContext.moveTo(0, y);
+    checkerboardContext.lineTo(width, y);
+    checkerboardContext.stroke();
   }
 }
 
-function updateCalculator() {
-  const width = Number(widthInput.value);
-  const height = Number(heightInput.value);
-  const isValidWidth = Number.isFinite(width) && width >= 0.1 && width <= MAX_DIMENSION;
-  const isValidHeight = Number.isFinite(height) && height >= 0.1 && height <= MAX_DIMENSION;
-  const valid = isValidWidth && isValidHeight;
+function clearInvalidResults() {
+  [
+    "#panel-count",
+    "#box-count",
+    "#panel-layout",
+    "#coverage-size",
+    "#screen-resolution",
+    "#pixel-count",
+    "#jumper-count",
+    "#board-dimensions",
+    "#print-wall-size",
+    "#print-coverage-size",
+    "#print-cabinet-layout",
+    "#print-cabinet-count",
+    "#print-resolution",
+    "#print-pixel-count",
+    "#print-box-count",
+  ].forEach((selector) => {
+    document.querySelector(selector).textContent = "—";
+  });
+  checkerboard.width = 0;
+  checkerboard.height = 0;
+  checkerboard.style.width = "0";
+  currentCalculation = null;
+  renderPackingList();
+}
 
-  widthInput.setCustomValidity(isValidWidth ? "" : "0.1m에서 100m 사이로 입력해 주세요.");
-  heightInput.setCustomValidity(isValidHeight ? "" : "0.1m에서 100m 사이로 입력해 주세요.");
-  widthInput.setAttribute("aria-invalid", String(!isValidWidth));
-  heightInput.setAttribute("aria-invalid", String(!isValidHeight));
-  inputError.hidden = valid;
+function updateProjectDetails() {
+  const projectName = document.querySelector("#project-name").value.trim();
+  const venue = document.querySelector("#venue").value.trim();
+  const eventDate = document.querySelector("#event-date").value;
+  const contactName = document.querySelector("#contact-name").value.trim();
+  const printDate = new Intl.DateTimeFormat("ko-KR", { dateStyle: "long" }).format(new Date());
+
+  document.querySelector("#print-project-name").textContent = projectName || "LED 월 설치";
+  document.querySelector("#print-venue").textContent = venue || "미입력";
+  document.querySelector("#print-contact").textContent = contactName || "미입력";
+  document.querySelector("#print-date").textContent = printDate;
+  document.querySelector("#print-event-date").textContent = eventDate
+    ? new Intl.DateTimeFormat("ko-KR", { dateStyle: "long" }).format(new Date(`${eventDate}T00:00:00`))
+    : "미정";
+}
+
+function updateCalculator() {
+  const wallWidth = Number(widthInput.value);
+  const wallHeight = Number(heightInput.value);
+  const validWidth = Number.isFinite(wallWidth) && wallWidth >= 0.1 && wallWidth <= MAX_DIMENSION;
+  const validHeight = Number.isFinite(wallHeight) && wallHeight >= 0.1 && wallHeight <= MAX_DIMENSION;
+  const valid = validWidth && validHeight;
+
+  widthInput.setCustomValidity(validWidth ? "" : "0.1m에서 100m 사이로 입력해 주세요.");
+  heightInput.setCustomValidity(validHeight ? "" : "0.1m에서 100m 사이로 입력해 주세요.");
+  widthInput.setAttribute("aria-invalid", String(!validWidth));
+  heightInput.setAttribute("aria-invalid", String(!validHeight));
+  document.querySelector("#input-error").hidden = valid;
+
   if (!valid) {
-    panelCountOutput.textContent = "—";
-    boxCountOutput.textContent = "—";
-    panelLayoutOutput.textContent = "유효한 크기를 입력해 주세요";
-    boxDetailOutput.textContent = "유효한 크기를 입력해 주세요";
-    coverageOutput.textContent = "—";
-    screenResolutionOutput.textContent = "—";
-    pixelCountOutput.textContent = "—";
-    resolutionDetailOutput.textContent = "유효한 크기를 입력해 주세요";
-    boardDimensionsOutput.textContent = "—";
-    checkerboard.width = 0;
-    checkerboard.height = 0;
-    checkerboard.style.width = "0";
+    clearInvalidResults();
     return;
   }
 
@@ -99,43 +188,347 @@ function updateCalculator() {
   const panelHeight = panelType === "standard" ? 1 : 0.5;
   const panelPixelWidth = 128;
   const panelPixelHeight = panelType === "standard" ? 256 : 128;
-  const columnsExact = width / panelWidth;
-  const rowsExact = height / panelHeight;
+  const columnsExact = wallWidth / panelWidth;
+  const rowsExact = wallHeight / panelHeight;
   const columns = Math.ceil(columnsExact - Number.EPSILON * Math.max(1, columnsExact) * 4);
   const rows = Math.ceil(rowsExact - Number.EPSILON * Math.max(1, rowsExact) * 4);
   const panelCount = columns * rows;
   const boxCount = Math.ceil(panelCount / BOX_CAPACITY);
   const installedWidth = columns * panelWidth;
   const installedHeight = rows * panelHeight;
-  const screenPixelWidth = columns * panelPixelWidth;
-  const screenPixelHeight = rows * panelPixelHeight;
-  const totalPixels = screenPixelWidth * screenPixelHeight;
+  const resolutionWidth = columns * panelPixelWidth;
+  const resolutionHeight = rows * panelPixelHeight;
+  const jumperCount = rows * Math.max(0, columns - 1);
+  const panelSize = panelType === "standard" ? "500 × 1000mm" : "500 × 500mm";
 
-  panelCountOutput.textContent = panelCount.toLocaleString("ko-KR");
-  boxCountOutput.textContent = boxCount.toLocaleString("ko-KR");
-  panelLayoutOutput.innerHTML = `가로 ${columns.toLocaleString("ko-KR")}장 <span>×</span> 세로 ${rows.toLocaleString("ko-KR")}장`;
-  boxDetailOutput.innerHTML = `패널 ${panelCount.toLocaleString("ko-KR")}장 <span>÷</span> 박스당 ${BOX_CAPACITY}장`;
-  coverageOutput.textContent = `${formatMeters(installedWidth)} × ${formatMeters(installedHeight)}`;
-  screenResolutionOutput.textContent = `${screenPixelWidth.toLocaleString("ko-KR")} × ${screenPixelHeight.toLocaleString("ko-KR")}`;
-  pixelCountOutput.textContent = totalPixels.toLocaleString("ko-KR");
-  resolutionDetailOutput.textContent = `캐비닛 1장당 ${panelPixelWidth} × ${panelPixelHeight} px`;
-  boardDimensionsOutput.textContent = `${columns.toLocaleString("ko-KR")}열 × ${rows.toLocaleString("ko-KR")}행`;
-  checkerboard.setAttribute(
-    "aria-label",
-    `${columns}열 ${rows}행, 총 ${panelCount}장의 LED 패널 체커보드 미리보기`,
-  );
+  currentCalculation = {
+    wallWidth,
+    wallHeight,
+    columns,
+    rows,
+    panelCount,
+    boxCount,
+    installedWidth,
+    installedHeight,
+    resolutionWidth,
+    resolutionHeight,
+    pixelCount: resolutionWidth * resolutionHeight,
+    jumperCount,
+    panelSize,
+    panelType,
+  };
+
+  document.querySelector("#panel-count").textContent = formatNumber(panelCount);
+  document.querySelector("#box-count").textContent = formatNumber(boxCount);
+  document.querySelector("#panel-layout").textContent = `가로 ${formatNumber(columns)}장 × 세로 ${formatNumber(rows)}장`;
+  document.querySelector("#coverage-size").textContent = `${formatMeters(installedWidth)} × ${formatMeters(installedHeight)}`;
+  document.querySelector("#screen-resolution").textContent = `${formatNumber(resolutionWidth)} × ${formatNumber(resolutionHeight)}`;
+  document.querySelector("#pixel-count").textContent = formatNumber(currentCalculation.pixelCount);
+  document.querySelector("#jumper-count").textContent = `${formatNumber(jumperCount)}개씩`;
+  document.querySelector("#board-dimensions").textContent = `${formatNumber(columns)}열 × ${formatNumber(rows)}행`;
+
+  document.querySelector("#print-wall-size").textContent = `${formatMeters(wallWidth)} × ${formatMeters(wallHeight)}`;
+  document.querySelector("#print-coverage-size").textContent = `실제 설치 ${formatMeters(installedWidth)} × ${formatMeters(installedHeight)}`;
+  document.querySelector("#print-cabinet-layout").textContent = panelSize;
+  document.querySelector("#print-cabinet-count").textContent = `${formatNumber(columns)}열 × ${formatNumber(rows)}행 · ${formatNumber(panelCount)}장`;
+  document.querySelector("#print-resolution").textContent = `${formatNumber(resolutionWidth)} × ${formatNumber(resolutionHeight)} px`;
+  document.querySelector("#print-pixel-count").textContent = formatNumber(currentCalculation.pixelCount);
+  document.querySelector("#print-box-count").textContent = `${formatNumber(boxCount)}박스 · 박스당 ${BOX_CAPACITY}장`;
+
   updateCheckerboard(columns, rows, panelWidth / panelHeight);
+  renderPackingList();
+}
+
+function createTableCell(text, className = "") {
+  const cell = document.createElement("td");
+  if (className) cell.className = className;
+  cell.textContent = text;
+  return cell;
+}
+
+function renderPackingList() {
+  const body = document.querySelector("#packing-list");
+  body.replaceChildren();
+
+  const items = [];
+  if (currentCalculation) {
+    items.push(
+      {
+        category: "자동 산정",
+        name: "이더콘 케이블 (단선)",
+        specification: "패널 간 데이터 점퍼 · 입력선 별도",
+        quantity: currentCalculation.jumperCount,
+        unit: "개",
+      },
+      {
+        category: "자동 산정",
+        name: "파워콘 케이블 (단선)",
+        specification: "패널 간 전원 점퍼 · 인입선 별도",
+        quantity: currentCalculation.jumperCount,
+        unit: "개",
+      },
+    );
+  }
+
+  const nonzeroItems = items.filter((item) => item.quantity > 0);
+  selectedMaterials.forEach(({ material, quantity }) => {
+    nonzeroItems.push({
+      category: material.category,
+      name: material.name,
+      specification: material.notes || "—",
+      quantity,
+      unit: material.unit,
+    });
+  });
+
+  nonzeroItems.forEach((item, index) => {
+    const row = document.createElement("tr");
+    row.append(
+      createTableCell(String(index + 1), "col-index"),
+      createTableCell(item.category),
+      createTableCell(item.name, "item-name"),
+      createTableCell(item.specification),
+      createTableCell(`${formatNumber(item.quantity)} ${item.unit}`, "col-quantity"),
+      createTableCell("", "col-check"),
+    );
+    const check = document.createElement("span");
+    check.className = "print-check";
+    check.setAttribute("aria-label", "현장 확인");
+    row.lastElementChild.append(check);
+    body.append(row);
+  });
+
+  document.querySelector("#print-item-count").textContent = `총 ${formatNumber(nonzeroItems.length)}개 항목`;
+}
+
+function renderMaterialSelection() {
+  const selectedId = catalogSelect.value;
+  catalogSelect.replaceChildren();
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = catalogMaterials.length ? "자재를 선택하세요" : "등록된 자재가 없습니다";
+  catalogSelect.append(placeholder);
+
+  catalogMaterials.forEach((material) => {
+    const option = document.createElement("option");
+    option.value = material.id;
+    option.textContent = `${material.name} · ${material.unit}`;
+    catalogSelect.append(option);
+  });
+  if (catalogMaterials.some((material) => material.id === selectedId)) {
+    catalogSelect.value = selectedId;
+  }
+  catalogSelect.disabled = accessToken === null || catalogMaterials.length === 0;
+  addMaterialButton.disabled = catalogSelect.disabled;
+}
+
+function renderSelectedMaterials() {
+  const list = document.querySelector("#material-list");
+  list.replaceChildren();
+
+  if (selectedMaterials.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-note";
+    empty.textContent = "자재를 추가하면 인쇄 준비서에 포함됩니다.";
+    list.append(empty);
+    return;
+  }
+
+  selectedMaterials.forEach(({ material, quantity }, index) => {
+    const item = document.createElement("div");
+    item.className = "selected-material";
+    const description = document.createElement("span");
+    description.textContent = `${material.name} · ${formatNumber(quantity)} ${material.unit}`;
+    const removeButton = document.createElement("button");
+    removeButton.className = "remove-material";
+    removeButton.type = "button";
+    removeButton.textContent = "제거";
+    removeButton.setAttribute("aria-label", `${material.name} 준비서에서 제거`);
+    removeButton.addEventListener("click", () => {
+      selectedMaterials.splice(index, 1);
+      renderSelectedMaterials();
+      renderPackingList();
+    });
+    item.append(description, removeButton);
+    list.append(item);
+  });
+}
+
+function updateAuthControls(isAuthenticated) {
+  document.querySelector("#login-email").disabled = isAuthenticated || !isSupabaseConfigured();
+  document.querySelector("#login-password").disabled = isAuthenticated || !isSupabaseConfigured();
+  document.querySelector("#login-button").disabled = isAuthenticated || !isSupabaseConfigured();
+  logoutButton.hidden = !isAuthenticated;
+  catalogSubmitButton.disabled = !isAuthenticated;
+  renderMaterialSelection();
+}
+
+async function loadCatalog() {
+  setDbStatus("DB 자재 불러오는 중", "loading");
+  try {
+    const records = await supabaseRequest(
+      "/rest/v1/materials?select=id,name,category,unit,notes&order=category.asc,name.asc",
+    );
+    if (!Array.isArray(records)) {
+      throw new Error("DB에서 자재 목록 형식이 올바르지 않습니다.");
+    }
+    catalogMaterials = records;
+    renderMaterialSelection();
+    setDbStatus(`자재 ${formatNumber(catalogMaterials.length)}종 연결됨`, "success");
+    databaseHelp.textContent = "자재를 추가하고 준비서에 필요한 수량을 담을 수 있습니다.";
+  } catch (error) {
+    setDbStatus("자재 목록을 불러오지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  }
+}
+
+async function handleLogin(event) {
+  event.preventDefault();
+  const email = document.querySelector("#login-email").value.trim();
+  const password = document.querySelector("#login-password").value;
+  const loginButton = document.querySelector("#login-button");
+
+  loginButton.disabled = true;
+  setDbStatus("로그인 중", "loading");
+  try {
+    const response = await supabaseRequest("/auth/v1/token?grant_type=password", {
+      method: "POST",
+      authenticated: false,
+      body: { email, password },
+    });
+    if (typeof response?.access_token !== "string") {
+      throw new Error("로그인 응답에 인증 토큰이 없습니다.");
+    }
+    accessToken = response.access_token;
+    document.querySelector("#login-password").value = "";
+    updateAuthControls(true);
+    await loadCatalog();
+  } catch (error) {
+    accessToken = null;
+    updateAuthControls(false);
+    setDbStatus("로그인하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  } finally {
+    loginButton.disabled = accessToken !== null || !isSupabaseConfigured();
+  }
+}
+
+async function handleCatalogSubmit(event) {
+  event.preventDefault();
+  if (!accessToken) {
+    setDbStatus("자재를 저장하려면 먼저 로그인하세요", "error");
+    return;
+  }
+
+  const submitButton = catalogSubmitButton;
+  submitButton.disabled = true;
+  setDbStatus("자재 저장 중", "loading");
+  const material = {
+    name: document.querySelector("#catalog-name").value.trim(),
+    category: document.querySelector("#catalog-category").value.trim() || "기타",
+    unit: document.querySelector("#catalog-unit").value.trim(),
+    notes: document.querySelector("#catalog-notes").value.trim() || null,
+  };
+
+  try {
+    const created = await supabaseRequest("/rest/v1/materials?select=id,name,category,unit,notes", {
+      method: "POST",
+      body: material,
+    });
+    if (!Array.isArray(created) || created.length !== 1) {
+      throw new Error("저장된 자재 응답을 확인할 수 없습니다.");
+    }
+    catalogMaterials.push(created[0]);
+    catalogMaterials.sort((left, right) => left.category.localeCompare(right.category, "ko") || left.name.localeCompare(right.name, "ko"));
+    catalogForm.reset();
+    document.querySelector("#catalog-category").value = "기타";
+    document.querySelector("#catalog-unit").value = "개";
+    renderMaterialSelection();
+    catalogSelect.value = created[0].id;
+    setDbStatus("새 자재를 DB에 저장했습니다", "success");
+    databaseHelp.textContent = `${created[0].name} 자재를 준비서에 추가할 수 있습니다.`;
+  } catch (error) {
+    setDbStatus("자재를 저장하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  } finally {
+    submitButton.disabled = accessToken === null;
+  }
+}
+
+function addSelectedMaterial() {
+  const material = catalogMaterials.find((item) => item.id === catalogSelect.value);
+  const quantity = Number(materialQuantityInput.value);
+  if (!material) {
+    setDbStatus("준비서에 추가할 자재를 선택하세요", "error");
+    return;
+  }
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    materialQuantityInput.setCustomValidity("0보다 큰 수량을 입력해 주세요.");
+    materialQuantityInput.reportValidity();
+    materialQuantityInput.setCustomValidity("");
+    return;
+  }
+
+  const existing = selectedMaterials.find((item) => item.material.id === material.id);
+  if (existing) {
+    existing.quantity += quantity;
+  } else {
+    selectedMaterials.push({ material, quantity });
+  }
+  renderSelectedMaterials();
+  renderPackingList();
+  materialQuantityInput.value = "1";
+  setDbStatus(`${material.name} 자재를 준비서에 추가했습니다`, "success");
+}
+
+function handleLogout() {
+  accessToken = null;
+  catalogMaterials = [];
+  selectedMaterials = [];
+  renderMaterialSelection();
+  renderSelectedMaterials();
+  renderPackingList();
+  updateAuthControls(false);
+  setDbStatus("로그아웃했습니다", "neutral");
+  databaseHelp.textContent = "자재를 불러오거나 저장하려면 Supabase 계정으로 로그인하세요.";
+}
+
+function initializeDatabase() {
+  if (!isSupabaseConfigured()) {
+    setDbStatus("Supabase 설정 필요", "error");
+    databaseHelp.textContent = "supabase-config.js에 프로젝트 URL과 공개 anon key를 설정한 뒤 페이지를 다시 배포하세요.";
+    updateAuthControls(false);
+    renderMaterialSelection();
+    return;
+  }
+
+  setDbStatus("Supabase 연결 준비됨", "neutral");
+  databaseHelp.textContent = "자재 목록을 사용하려면 Supabase 대시보드에서 생성한 계정으로 로그인하세요.";
+  updateAuthControls(false);
 }
 
 widthInput.addEventListener("input", updateCalculator);
 heightInput.addEventListener("input", updateCalculator);
-panelOptions.forEach((option) => {
-  option.addEventListener("change", () => {
-    panelOptions.forEach((item) => {
-      item.closest(".panel-option").classList.toggle("selected", item.checked);
-    });
-    updateCalculator();
-  });
+panelOptions.forEach((option) => option.addEventListener("change", updateCalculator));
+document.querySelectorAll("#project-name, #venue, #event-date, #contact-name").forEach((input) => {
+  input.addEventListener("input", updateProjectDetails);
+  input.addEventListener("change", updateProjectDetails);
+});
+loginForm.addEventListener("submit", handleLogin);
+logoutButton.addEventListener("click", handleLogout);
+catalogForm.addEventListener("submit", handleCatalogSubmit);
+addMaterialButton.addEventListener("click", addSelectedMaterial);
+document.querySelector("#print-button").addEventListener("click", () => {
+  if (!currentCalculation) {
+    widthInput.reportValidity();
+    heightInput.reportValidity();
+    return;
+  }
+  window.print();
 });
 
+updateProjectDetails();
+initializeDatabase();
+renderSelectedMaterials();
 updateCalculator();
