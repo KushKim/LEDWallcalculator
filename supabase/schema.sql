@@ -21,7 +21,14 @@ create policy "Authenticated users can add materials"
   to authenticated
   with check (true);
 
-grant select, insert on public.materials to authenticated;
+drop policy if exists "Authenticated users can edit materials" on public.materials;
+create policy "Authenticated users can edit materials"
+  on public.materials for update
+  to authenticated
+  using (true)
+  with check (true);
+
+grant select, insert, update on public.materials to authenticated;
 revoke all on public.materials from anon;
 
 insert into public.materials (name, category, unit, notes)

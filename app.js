@@ -8,6 +8,7 @@ const materialQuantityInput = document.querySelector("#material-quantity");
 const addMaterialButton = document.querySelector("#add-material-button");
 const catalogForm = document.querySelector("#catalog-form");
 const catalogSubmitButton = document.querySelector("#catalog-submit");
+const catalogCancelButton = document.querySelector("#catalog-cancel");
 const loginForm = document.querySelector("#login-form");
 const logoutButton = document.querySelector("#logout-button");
 const dbStatus = document.querySelector("#db-status");
@@ -23,6 +24,7 @@ let currentCalculation = null;
 let accessToken = null;
 let catalogMaterials = [];
 let selectedMaterials = [];
+let editingMaterialId = null;
 
 function formatNumber(value) {
   return value.toLocaleString("ko-KR");
@@ -55,7 +57,7 @@ async function supabaseRequest(path, { method = "GET", body, authenticated = tru
     apikey: SUPABASE_CONFIG.supabaseAnonKey,
     "Content-Type": "application/json",
   };
-  if (method === "POST") {
+  if (method === "POST" || method === "PATCH") {
     headers.Prefer = "return=representation";
   }
   if (authenticated && accessToken) {
@@ -325,6 +327,61 @@ function renderMaterialSelection() {
   addMaterialButton.disabled = catalogSelect.disabled;
 }
 
+function renderCatalogMaterials() {
+  const list = document.querySelector("#catalog-list");
+  list.replaceChildren();
+
+  if (catalogMaterials.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-note";
+    empty.textContent = accessToken ? "등록된 자재가 없습니다." : "로그인하면 DB 자재 목록을 관리할 수 있습니다.";
+    list.append(empty);
+    return;
+  }
+
+  catalogMaterials.forEach((material) => {
+    const row = document.createElement("div");
+    row.className = "catalog-item";
+    const details = document.createElement("div");
+    details.className = "catalog-item-details";
+    const name = document.createElement("strong");
+    name.textContent = material.name;
+    const metadata = document.createElement("span");
+    metadata.textContent = [material.category, material.unit, material.notes].filter(Boolean).join(" · ");
+    details.append(name, metadata);
+
+    const editButton = document.createElement("button");
+    editButton.className = "button button-secondary catalog-edit";
+    editButton.type = "button";
+    editButton.textContent = "수정";
+    editButton.setAttribute("aria-label", `${material.name} 자재 수정`);
+    editButton.disabled = accessToken === null;
+    editButton.addEventListener("click", () => {
+      editingMaterialId = material.id;
+      document.querySelector("#catalog-name").value = material.name;
+      document.querySelector("#catalog-category").value = material.category;
+      document.querySelector("#catalog-unit").value = material.unit;
+      document.querySelector("#catalog-notes").value = material.notes || "";
+      catalogSubmitButton.textContent = "수정 내용 저장";
+      catalogCancelButton.hidden = false;
+      setDbStatus(`${material.name} 수정 중`, "loading");
+      document.querySelector("#catalog-name").focus();
+    });
+
+    row.append(details, editButton);
+    list.append(row);
+  });
+}
+
+function resetCatalogForm() {
+  editingMaterialId = null;
+  catalogForm.reset();
+  document.querySelector("#catalog-category").value = "기타";
+  document.querySelector("#catalog-unit").value = "개";
+  catalogSubmitButton.textContent = "DB에 자재 저장";
+  catalogCancelButton.hidden = true;
+}
+
 function renderSelectedMaterials() {
   const list = document.querySelector("#material-list");
   list.replaceChildren();
@@ -377,6 +434,7 @@ async function loadCatalog() {
     }
     catalogMaterials = records;
     renderMaterialSelection();
+    renderCatalogMaterials();
     setDbStatus(`자재 ${formatNumber(catalogMaterials.length)}종 연결됨`, "success");
     databaseHelp.textContent = "자재를 추가하고 준비서에 필요한 수량을 담을 수 있습니다.";
   } catch (error) {
@@ -424,13 +482,15 @@ async function handleLogin(event) {
 async function handleCatalogSubmit(event) {
   event.preventDefault();
   if (!accessToken) {
-    setDbStatus("자재를 저장하려면 먼저 로그인하세요", "error");
+    setDbStatus("자재를 수정하려면 먼저 로그인하세요", "error");
     return;
   }
 
   const submitButton = catalogSubmitButton;
+  const materialId = editingMaterialId;
+  const isEditing = materialId !== null;
   submitButton.disabled = true;
-  setDbStatus("자재 저장 중", "loading");
+  setDbStatus(isEditing ? "자재 수정 중" : "자재 저장 중", "loading");
   const material = {
     name: document.querySelector("#catalog-name").value.trim(),
     category: document.querySelector("#catalog-category").value.trim() || "기타",
@@ -439,24 +499,37 @@ async function handleCatalogSubmit(event) {
   };
 
   try {
-    const created = await supabaseRequest("/rest/v1/materials?select=id,name,category,unit,notes", {
-      method: "POST",
+    const path = isEditing
+      ? `/rest/v1/materials?id=eq.${encodeURIComponent(materialId)}&select=id,name,category,unit,notes`
+      : "/rest/v1/materials?select=id,name,category,unit,notes";
+    const saved = await supabaseRequest(path, {
+      method: isEditing ? "PATCH" : "POST",
       body: material,
     });
-    if (!Array.isArray(created) || created.length !== 1) {
-      throw new Error("저장된 자재 응답을 확인할 수 없습니다.");
+    if (!Array.isArray(saved) || saved.length !== 1) {
+      throw new Error(isEditing ? "수정된 자재를 찾지 못했습니다." : "저장된 자재 응답을 확인할 수 없습니다.");
     }
-    catalogMaterials.push(created[0]);
+
+    const savedMaterial = saved[0];
+    if (isEditing) {
+      catalogMaterials = catalogMaterials.map((item) => item.id === materialId ? savedMaterial : item);
+      selectedMaterials.forEach((item) => {
+        if (item.material.id === materialId) item.material = savedMaterial;
+      });
+    } else {
+      catalogMaterials.push(savedMaterial);
+    }
     catalogMaterials.sort((left, right) => left.category.localeCompare(right.category, "ko") || left.name.localeCompare(right.name, "ko"));
-    catalogForm.reset();
-    document.querySelector("#catalog-category").value = "기타";
-    document.querySelector("#catalog-unit").value = "개";
+    resetCatalogForm();
     renderMaterialSelection();
-    catalogSelect.value = created[0].id;
-    setDbStatus("새 자재를 DB에 저장했습니다", "success");
-    databaseHelp.textContent = `${created[0].name} 자재를 준비서에 추가할 수 있습니다.`;
+    renderCatalogMaterials();
+    renderSelectedMaterials();
+    renderPackingList();
+    if (!isEditing) catalogSelect.value = savedMaterial.id;
+    setDbStatus(isEditing ? "자재 정보를 수정했습니다" : "새 자재를 DB에 저장했습니다", "success");
+    databaseHelp.textContent = `${savedMaterial.name} 자재를 준비서에서 사용할 수 있습니다.`;
   } catch (error) {
-    setDbStatus("자재를 저장하지 못했습니다", "error");
+    setDbStatus(isEditing ? "자재를 수정하지 못했습니다" : "자재를 저장하지 못했습니다", "error");
     databaseHelp.textContent = error.message;
   } finally {
     submitButton.disabled = accessToken === null;
@@ -493,9 +566,11 @@ function handleLogout() {
   accessToken = null;
   catalogMaterials = [];
   selectedMaterials = [];
+  resetCatalogForm();
   appContent.hidden = true;
   accessScreen.hidden = false;
   renderMaterialSelection();
+  renderCatalogMaterials();
   renderSelectedMaterials();
   renderPackingList();
   updateAuthControls(false);
@@ -529,6 +604,7 @@ document.querySelectorAll("#project-name, #venue, #event-date, #contact-name").f
 loginForm.addEventListener("submit", handleLogin);
 logoutButton.addEventListener("click", handleLogout);
 catalogForm.addEventListener("submit", handleCatalogSubmit);
+catalogCancelButton.addEventListener("click", resetCatalogForm);
 addMaterialButton.addEventListener("click", addSelectedMaterial);
 document.querySelector("#print-button").addEventListener("click", () => {
   if (!currentCalculation) {

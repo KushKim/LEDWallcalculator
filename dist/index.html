@@ -263,8 +263,11 @@
           </section>
 
           <section class="material-panel catalog-panel" aria-labelledby="catalog-title">
-            <h3 id="catalog-title">자재 DB에 새 자재 등록</h3>
-            <p class="panel-description">등록한 자재는 다음 준비서에서도 선택해 사용할 수 있어요.</p>
+            <h3 id="catalog-title">자재 DB 관리</h3>
+            <p class="panel-description">기존 자재를 수정하거나 새 자재를 등록할 수 있어요.</p>
+            <div class="catalog-list" id="catalog-list" aria-live="polite">
+              <p class="empty-note">DB 자재 목록을 불러오는 중입니다.</p>
+            </div>
             <form id="catalog-form" class="catalog-form">
               <label class="text-field">
                 <span>자재명</span>
@@ -284,7 +287,10 @@
                 <span>규격 / 메모 <small>선택</small></span>
                 <input id="catalog-notes" type="text" maxlength="120" placeholder="예: 4K 지원, 예비용" />
               </label>
-              <button class="button button-primary catalog-submit" id="catalog-submit" type="submit" disabled>DB에 자재 저장</button>
+              <div class="catalog-form-actions">
+                <button class="button button-primary catalog-submit" id="catalog-submit" type="submit" disabled>DB에 자재 저장</button>
+                <button class="button button-secondary catalog-cancel" id="catalog-cancel" type="button" hidden>취소</button>
+              </div>
             </form>
           </section>
         </div>

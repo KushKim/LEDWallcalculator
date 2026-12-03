@@ -1007,14 +1007,75 @@ p {
   gap: 10px;
 }
 
+.catalog-list {
+  display: grid;
+  max-height: 200px;
+  gap: 2px;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+
+.catalog-item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 7px 2px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.catalog-item:last-child {
+  border-bottom: 0;
+}
+
+.catalog-item-details {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.catalog-item-details strong {
+  overflow: hidden;
+  color: #43516b;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-item-details span {
+  overflow: hidden;
+  color: #939daf;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-edit {
+  min-height: 28px;
+  flex: 0 0 auto;
+  padding: 0 9px;
+  font-size: 9px;
+}
+
 .catalog-row {
   display: grid;
   grid-template-columns: 1fr 0.52fr;
   gap: 8px;
 }
 
+.catalog-form-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .catalog-submit {
+  flex: 1;
   width: 100%;
+}
+
+.catalog-cancel {
+  flex: 0 0 auto;
 }
 
 .database-access {
