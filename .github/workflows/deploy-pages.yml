@@ -37,7 +37,34 @@ jobs:
           node --check js/supabase-api.js
           node --check js/backup.js
           node --check js/project-data.js
+          node --check js/advanced-calculators.js
+          node --check js/calculator.js
+          node --check js/printer.js
+          node --check js/inventory.js
           node --test tests/*.test.cjs
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class BasicHtmlCheck(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.ids = set()
+                  self.duplicates = []
+              def handle_starttag(self, tag, attrs):
+                  values = dict(attrs)
+                  element_id = values.get("id")
+                  if element_id:
+                      if element_id in self.ids:
+                          self.duplicates.append(element_id)
+                      self.ids.add(element_id)
+
+          checker = BasicHtmlCheck()
+          checker.feed(Path("index.html").read_text(encoding="utf-8"))
+          checker.close()
+          if checker.duplicates:
+              raise SystemExit(f"Duplicate HTML IDs: {checker.duplicates}")
+          PY
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

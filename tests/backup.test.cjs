@@ -72,7 +72,7 @@ test("rejects malformed, duplicate, and out-of-range backup records", () => {
 
 test("rejects unsupported backup versions and invalid calendar dates", () => {
   const unsupported = validBackup();
-  unsupported.schemaVersion = 2;
+  unsupported.schemaVersion = 3;
   assert.equal(window.Backup.validate(unsupported).valid, false);
 
   const invalidDate = validBackup();
@@ -82,6 +82,68 @@ test("rejects unsupported backup versions and invalid calendar dates", () => {
   const invalidExportTimestamp = validBackup();
   invalidExportTimestamp.exportedAt = "yesterday";
   assert.equal(window.Backup.validate(invalidExportTimestamp).valid, false);
+});
+
+test("accepts version-two technical settings and controller model catalogs", () => {
+  const backup = validBackup();
+  backup.schemaVersion = 2;
+  backup.controllerModels = [{
+    id: "550e8400-e29b-41d4-a716-446655440002",
+    manufacturer: "Example",
+    model_name: "Controller A",
+    port_count: 4,
+    port_max_pixels: 100000,
+    port_max_width: 512,
+    port_max_height: 512,
+    total_pixels: 400000,
+    notes: null,
+    created_at: "2025-01-01T00:00:00.000Z",
+    updated_at: "2025-01-01T00:00:00.000Z",
+  }];
+  backup.projects[0].technical_settings = { wiringMethod: "zigzag" };
+  assert.equal(window.Backup.validate(backup).valid, true);
+
+  backup.controllerModels[0].port_count = 0;
+  assert.equal(window.Backup.validate(backup).valid, false);
+});
+
+test("validates version-three inventory and project equipment backup relationships", () => {
+  const backup = validBackup();
+  backup.schemaVersion = 3;
+  backup.controllerModels = [];
+  backup.projects[0].technical_settings = {};
+  backup.inventoryItems = [{
+    id: "550e8400-e29b-41d4-a716-446655440002",
+    name: "LED 패널",
+    model: null,
+    specification: null,
+    quantity: 20,
+    unit: "장",
+    location: "창고 A",
+    notes: null,
+    created_at: "2025-01-01T00:00:00.000Z",
+    updated_at: "2025-01-01T00:00:00.000Z",
+  }];
+  backup.projectEquipment = [{
+    id: "550e8400-e29b-41d4-a716-446655440003",
+    project_id: backup.projects[0].id,
+    inventory_item_id: backup.inventoryItems[0].id,
+    reserved_quantity: 5,
+    checked_out_quantity: 3,
+    returned_quantity: 1,
+    damaged_quantity: 0,
+    lost_quantity: 0,
+    checkout_by: null,
+    checkout_at: null,
+    due_at: null,
+    notes: null,
+    created_at: "2025-01-01T00:00:00.000Z",
+    updated_at: "2025-01-01T00:00:00.000Z",
+  }];
+  assert.equal(window.Backup.validate(backup).valid, true);
+
+  backup.projectEquipment[0].inventory_item_id = "550e8400-e29b-41d4-a716-446655440004";
+  assert.equal(window.Backup.validate(backup).valid, false);
 });
 
 test("validates quantities against per-material precision while accepting older backups", () => {

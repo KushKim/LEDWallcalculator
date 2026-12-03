@@ -9,6 +9,7 @@
     "wall_height",
     "panel_type",
     "materials",
+    "technical_settings",
     "created_at",
     "updated_at",
     "version",

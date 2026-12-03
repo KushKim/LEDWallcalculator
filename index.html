@@ -20,6 +20,10 @@
     <script src="js/supabase-api.js" defer></script>
     <script src="js/backup.js" defer></script>
     <script src="js/project-data.js" defer></script>
+    <script src="js/advanced-calculators.js" defer></script>
+    <script src="js/calculator.js" defer></script>
+    <script src="js/printer.js" defer></script>
+    <script src="js/inventory.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -87,6 +91,7 @@
           <p class="intro-copy">LED 월 크기부터 케이블과 부자재까지 계산해 인쇄용 준비서를 만듭니다.</p>
         </div>
         <div class="intro-actions">
+          <button class="button button-secondary" id="export-csv-button" type="button">CSV 내보내기</button>
           <button class="button button-primary print-button" id="print-button" type="button">
             <span aria-hidden="true">↗</span> PDF 저장 / 인쇄
           </button>
@@ -219,7 +224,7 @@
             </div>
             <div class="board-footer">
               <span id="board-dimensions">8열 × 3행</span>
-              <span>캐비닛 배열 미리보기</span>
+              <button class="button button-secondary" id="download-layout-button" type="button">배치도 PNG 저장</button>
             </div>
           </div>
         </section>
@@ -272,9 +277,120 @@
         </section>
       </div>
 
+      <section class="card advanced-tools-card screen-only" aria-labelledby="advanced-tools-title">
+        <div class="section-heading">
+          <div class="step-number">04</div>
+          <div>
+            <h2 id="advanced-tools-title">전원·컨트롤러·배선 계산</h2>
+            <p>제조사 사양과 현장 조건을 입력해야 계산 결과를 표시합니다.</p>
+          </div>
+        </div>
+        <div class="advanced-tool-grid">
+          <section class="advanced-tool" aria-labelledby="power-title">
+            <h3 id="power-title">LED 전력 계산</h3>
+            <div class="advanced-fields">
+              <label class="text-field"><span>패널 최대 전력 (W/장)</span><input id="power-max-watts" type="number" min="0.01" step="any" inputmode="decimal" /></label>
+              <label class="text-field"><span>패널 평균 전력 (W/장)</span><input id="power-average-watts" type="number" min="0.01" step="any" inputmode="decimal" /></label>
+              <label class="text-field"><span>입력 전압 (V)</span><input id="power-voltage" type="number" min="1" step="any" inputmode="decimal" /></label>
+              <label class="text-field"><span>전원 방식</span><select id="power-phase"><option value="single">단상</option><option value="three">삼상</option></select></label>
+              <label class="text-field" id="power-factor-field"><span>역률 (0~1)</span><input id="power-factor" type="number" min="0.01" max="1" step="0.01" inputmode="decimal" /></label>
+              <label class="text-field"><span>회로당 허용 전류 (A)</span><input id="power-circuit-amps" type="number" min="0.01" step="any" inputmode="decimal" /></label>
+              <label class="text-field"><span>회로 여유율 (%)</span><input id="power-reserve-percent" type="number" min="0" max="99.9" step="any" inputmode="decimal" /></label>
+            </div>
+            <div class="advanced-results" id="power-results" aria-live="polite">패널 전력, 전압, 회로 사양을 입력해 주세요.</div>
+            <p class="safety-notice">참고용 산출입니다. 케이블 허용전류, 차단기, 전압강하, 상별 부하 균형은 전기 담당자가 별도 검토해야 합니다.</p>
+          </section>
+
+          <section class="advanced-tool" aria-labelledby="controller-title">
+            <h3 id="controller-title">컨트롤러 포트 계산</h3>
+            <label class="text-field"><span>컨트롤러 모델</span><select id="controller-model-select"><option value="">관리자가 사양을 등록해 주세요</option></select></label>
+            <div class="advanced-results" id="controller-results" aria-live="polite">컨트롤러 모델을 선택하면 포트별 패널 배치를 계산합니다.</div>
+            <div class="controller-port-list" id="controller-port-list"></div>
+            <form id="controller-model-form" class="controller-model-form" hidden>
+              <h4>컨트롤러 사양 등록</h4>
+              <div class="advanced-fields">
+                <label class="text-field"><span>제조사</span><input id="controller-manufacturer" maxlength="80" required /></label>
+                <label class="text-field"><span>모델명</span><input id="controller-model-name" maxlength="80" required /></label>
+                <label class="text-field"><span>출력 포트 수</span><input id="controller-port-count" type="number" min="1" max="256" step="1" required /></label>
+                <label class="text-field"><span>포트당 최대 픽셀</span><input id="controller-port-pixels" type="number" min="1" max="2147483647" step="1" required /></label>
+                <label class="text-field"><span>포트 최대 가로 해상도</span><input id="controller-port-width" type="number" min="1" max="2147483647" step="1" required /></label>
+                <label class="text-field"><span>포트 최대 세로 해상도</span><input id="controller-port-height" type="number" min="1" max="2147483647" step="1" required /></label>
+                <label class="text-field"><span>총 처리 가능 픽셀</span><input id="controller-total-pixels" type="number" min="1" max="2147483647" step="1" required /></label>
+                <label class="text-field"><span>제한사항</span><input id="controller-notes" maxlength="300" /></label>
+              </div>
+              <button class="button button-primary" type="submit">컨트롤러 사양 저장</button>
+              <div class="controller-model-list" id="controller-model-list"></div>
+            </form>
+          </section>
+
+          <section class="advanced-tool" aria-labelledby="wiring-title">
+            <h3 id="wiring-title">배선 및 예비 케이블</h3>
+            <div class="advanced-fields">
+              <label class="text-field"><span>패널 연결 방식</span><select id="wiring-method"><option value="horizontal">가로 방향</option><option value="vertical">세로 방향</option><option value="zigzag">지그재그</option><option value="custom">사용자 지정</option></select></label>
+              <label class="text-field"><span>사용자 지정 연결 수</span><input id="wiring-custom-count" type="number" min="0" max="1000000" step="1" value="0" /></label>
+              <label class="text-field"><span>컨트롤러 연결 장선</span><input id="controller-lead-count" type="number" min="0" max="1000000" step="1" /></label>
+              <label class="text-field"><span>전원 인입선</span><input id="power-infeed-count" type="number" min="0" max="1000000" step="1" /></label>
+              <label class="text-field"><span>데이터 예비율 (%)</span><input id="data-spare-percent" type="number" min="0" max="100" step="1" value="0" /></label>
+              <label class="text-field"><span>전원 예비율 (%)</span><input id="power-spare-percent" type="number" min="0" max="100" step="1" value="0" /></label>
+              <label class="text-field"><span>신호 시작 위치</span><select id="signal-start"><option value="top-left">왼쪽 위</option><option value="top-right">오른쪽 위</option><option value="bottom-left">왼쪽 아래</option><option value="bottom-right">오른쪽 아래</option></select></label>
+              <label class="text-field"><span>신호 연결</span><select id="signal-routing"><option value="linear">순차 연결</option><option value="zigzag">지그재그 연결</option></select></label>
+            </div>
+            <div class="advanced-results" id="wiring-results" aria-live="polite"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="card inventory-card screen-only" aria-labelledby="inventory-title">
+        <div class="section-heading">
+          <div class="step-number">05</div>
+          <div>
+            <h2 id="inventory-title">재고·반출 관리</h2>
+            <p>프로젝트별 예약, 반출, 반납 및 부족 수량을 관리합니다.</p>
+          </div>
+        </div>
+        <div class="inventory-summary" id="inventory-summary" aria-live="polite"></div>
+        <div class="inventory-columns">
+          <section class="material-panel" aria-labelledby="inventory-status-title">
+            <h3 id="inventory-status-title">프로젝트 장비</h3>
+            <div class="inventory-controls">
+              <label class="text-field"><span>재고 장비</span><select id="inventory-item-select"><option value="">재고 항목 불러오는 중</option></select></label>
+              <label class="text-field"><span>수량</span><input id="inventory-movement-quantity" type="number" min="0.001" max="1000000" step="0.001" value="1" /></label>
+              <label class="text-field"><span>반출 담당자</span><input id="inventory-checkout-by" maxlength="80" /></label>
+              <label class="text-field"><span>반납 예정일</span><input id="inventory-due-date" type="date" /></label>
+            </div>
+            <div class="inventory-actions">
+              <button class="button button-secondary" type="button" data-equipment-action="reserve">예약</button>
+              <button class="button button-secondary" type="button" data-equipment-action="release">예약 취소</button>
+              <button class="button button-secondary" type="button" data-equipment-action="checkout">반출</button>
+              <button class="button button-secondary" type="button" data-equipment-action="return">반납</button>
+              <button class="button button-danger" type="button" data-equipment-action="damage">파손</button>
+              <button class="button button-danger" type="button" data-equipment-action="loss">분실</button>
+            </div>
+            <div class="inventory-list" id="project-equipment-list" aria-live="polite"></div>
+          </section>
+          <section class="material-panel" aria-labelledby="inventory-stock-title">
+            <h3 id="inventory-stock-title">창고 재고</h3>
+            <div class="inventory-list" id="inventory-stock-list" aria-live="polite"></div>
+            <form id="inventory-item-form" class="inventory-item-form" hidden>
+              <h4>재고 항목 등록</h4>
+              <div class="advanced-fields">
+                <label class="text-field"><span>자재명</span><input id="inventory-name" maxlength="80" required /></label>
+                <label class="text-field"><span>모델명</span><input id="inventory-model" maxlength="80" /></label>
+                <label class="text-field"><span>규격</span><input id="inventory-specification" maxlength="160" /></label>
+                <label class="text-field"><span>보유 수량</span><input id="inventory-stock-quantity" type="number" min="0" max="1000000000" step="0.001" required /></label>
+                <label class="text-field"><span>단위</span><input id="inventory-unit" maxlength="20" required /></label>
+                <label class="text-field"><span>보관 위치</span><input id="inventory-location" maxlength="100" /></label>
+                <label class="text-field"><span>비고</span><input id="inventory-notes" maxlength="300" /></label>
+              </div>
+              <button class="button button-primary" type="submit">재고 저장</button>
+            </form>
+          </section>
+        </div>
+      </section>
+
       <section class="card materials-card screen-only" aria-labelledby="materials-title">
         <div class="section-heading materials-heading">
-          <div class="step-number">04</div>
+          <div class="step-number">06</div>
           <div>
             <h2 id="materials-title">부자재 준비</h2>
             <p>이더콘·파워콘은 자동 계산하고, 나머지 자재는 목록에서 추가하세요.</p>
@@ -406,6 +522,22 @@
         <div class="project-history-list" id="project-history-list" aria-live="polite"></div>
       </dialog>
 
+      <dialog class="print-preview-dialog" id="print-preview-dialog" aria-labelledby="print-preview-title">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow">PRINT PREVIEW</p>
+            <h2 id="print-preview-title">인쇄 미리보기</h2>
+            <p id="print-page-estimate" class="panel-description"></p>
+          </div>
+          <button class="icon-button" id="close-print-preview" type="button" aria-label="미리보기 닫기">×</button>
+        </div>
+        <div class="print-preview-paper" id="print-preview-content"></div>
+        <div class="dialog-actions">
+          <button class="button button-secondary" id="cancel-print-preview" type="button">닫기</button>
+          <button class="button button-primary" id="confirm-print-button" type="button">인쇄 / PDF 저장</button>
+        </div>
+      </dialog>
+
       <section class="print-sheet" id="print-sheet" aria-labelledby="print-title">
         <header class="print-header">
           <div>
@@ -443,6 +575,15 @@
             <strong id="print-resolution">1,024 × 768 px</strong>
             <small><span id="print-pixel-count">786,432</span> pixels · <span id="print-box-count">3박스 · 박스당 10장</span></small>
           </div>
+        </section>
+
+        <section class="print-layout" aria-label="캐비닛 배치도">
+          <div>
+            <p class="print-eyebrow">CABINET LAYOUT</p>
+            <strong>캐비닛 번호 · 신호 경로 · 출력 포트</strong>
+            <small id="print-controller-summary">컨트롤러 미선택 · 번호는 신호 연결 순서</small>
+          </div>
+          <canvas class="print-checkerboard" id="print-checkerboard" role="img" aria-label="인쇄용 LED 캐비닛 배치도"></canvas>
         </section>
 
         <div class="print-list-heading">

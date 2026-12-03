@@ -1538,6 +1538,226 @@ p {
   font-size: 12px;
 }
 
+.advanced-tools-card,
+.inventory-card {
+  margin-top: 20px;
+}
+
+.advanced-tool-grid,
+.inventory-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.advanced-tool {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e3e8f2;
+  border-radius: 16px;
+  background: #fbfcff;
+}
+
+.advanced-tool h3,
+.inventory-card h3 {
+  margin: 0 0 14px;
+  color: #23375e;
+  font-size: 15px;
+}
+
+.advanced-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.advanced-results {
+  margin-top: 13px;
+  padding: 12px;
+  border-radius: 11px;
+  background: #f0f3ff;
+  color: #293d68;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.safety-notice {
+  margin: 10px 0 0;
+  color: #8a5319;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.controller-model-form,
+.inventory-item-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #e3e8f2;
+}
+
+.controller-model-form h4,
+.inventory-item-form h4 {
+  margin: 0;
+  color: #34476a;
+  font-size: 13px;
+}
+
+.controller-port-list,
+.controller-model-list,
+.inventory-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.controller-port-item {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 4px solid var(--port-color, #4667e8);
+  border-radius: 6px;
+  background: #fff;
+  color: #354765;
+  font-size: 12px;
+}
+
+.controller-model-row,
+.inventory-stock-row,
+.project-equipment-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #e9edf5;
+}
+
+.controller-model-row span,
+.inventory-stock-row span,
+.project-equipment-row span,
+.project-equipment-row p {
+  display: block;
+  margin: 4px 0 0;
+  color: #71809a;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.inventory-summary {
+  margin: 0 0 16px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #f7f9ff;
+}
+
+.inventory-comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.inventory-comparison-table th,
+.inventory-comparison-table td {
+  padding: 9px;
+  border-bottom: 1px solid #e4e9f2;
+  text-align: left;
+}
+
+.inventory-shortage {
+  color: #ae3445;
+  font-weight: 700;
+}
+
+.inventory-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.inventory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.print-preview-dialog {
+  width: min(940px, calc(100% - 24px));
+  max-height: min(92vh, 1050px);
+  padding: 22px;
+  border: 1px solid #dfe5ef;
+  border-radius: 20px;
+  color: #1d2b45;
+  box-shadow: 0 24px 70px rgba(20, 34, 65, 0.28);
+}
+
+.print-preview-dialog::backdrop {
+  background: rgba(15, 25, 45, 0.62);
+}
+
+.print-preview-paper {
+  max-height: calc(92vh - 180px);
+  margin: 16px 0;
+  padding: 20px;
+  overflow: auto;
+  background: #edf0f5;
+}
+
+.print-preview-paper .print-sheet {
+  display: block;
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 12mm;
+  background: #fff;
+  box-shadow: 0 3px 16px rgba(28, 43, 74, 0.15);
+  transform-origin: top center;
+}
+
+.print-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 8px 10px;
+  border: 1px solid #e0e5ef;
+  border-radius: 8px;
+}
+
+.print-layout strong,
+.print-layout small {
+  display: block;
+}
+
+.print-layout strong {
+  color: #263a61;
+  font-size: 9pt;
+}
+
+.print-layout small {
+  margin-top: 3px;
+  color: #65748c;
+  font-size: 7pt;
+}
+
+.print-checkerboard {
+  display: block;
+  max-width: 82mm;
+  max-height: 42mm;
+  height: auto;
+  object-fit: contain;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
 .print-sheet {
   display: none;
 }
@@ -1546,6 +1766,11 @@ p {
   .page-shell {
     width: min(680px, calc(100% - 32px));
     padding-top: 21px;
+  }
+
+  .advanced-tool-grid,
+  .inventory-columns {
+    grid-template-columns: 1fr;
   }
 
   .access-layout {
@@ -1653,6 +1878,45 @@ p {
 
   .card {
     padding: 18px 15px;
+  }
+
+  .advanced-fields,
+  .inventory-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .inventory-actions .button {
+    flex: 1 1 calc(50% - 8px);
+    min-height: 42px;
+  }
+
+  .inventory-comparison-table th,
+  .inventory-comparison-table td {
+    padding: 7px 5px;
+    font-size: 11px;
+  }
+
+  .print-preview-dialog {
+    padding: 14px;
+  }
+
+  .print-preview-paper {
+    padding: 10px;
+  }
+
+  .print-preview-paper .print-sheet {
+    width: 100%;
+    min-height: 0;
+    padding: 16px;
+  }
+
+  .print-preview-paper .print-layout {
+    gap: 6px;
+  }
+
+  .print-preview-paper .print-checkerboard {
+    max-width: 42%;
+    max-height: 35mm;
   }
 
   .job-fields {
@@ -1773,6 +2037,12 @@ p {
 @page {
   size: A4 portrait;
   margin: 10mm;
+
+  @bottom-right {
+    color: #64748b;
+    font-size: 8pt;
+    content: counter(page) " / " counter(pages);
+  }
 }
 
 @media print {

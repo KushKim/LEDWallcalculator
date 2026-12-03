@@ -53,6 +53,10 @@ let accessToken = null;
 let currentUser = null;
 let currentRole = null;
 let catalogMaterials = [];
+let controllerModels = [];
+let inventoryItems = [];
+let projectEquipment = [];
+let selectedControllerModelId = "";
 let selectedMaterials = [];
 let editingMaterialId = null;
 let savedProjects = [];
@@ -63,6 +67,7 @@ let projectRequestSequence = 0;
 let projectLoading = false;
 let activeProjectId = null;
 let activeProjectVersion = null;
+let equipmentRequestSequence = 0;
 let showingDeletedProjects = false;
 let conflictProjectId = null;
 let loadingRoleForUser = null;
@@ -142,6 +147,25 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
     }
   }
 
+  const allocation = currentCalculation ? calculateCurrentPortAllocation() : null;
+  if (allocation?.valid) {
+    allocation.tiles.forEach((tile) => {
+      const x = tile.column * cellWidth;
+      const y = tile.row * cellHeight;
+      const tileWidth = tile.columns * cellWidth;
+      const tileHeight = tile.rows * cellHeight;
+      checkerboardContext.fillStyle = `${tile.color}99`;
+      checkerboardContext.fillRect(x, y, tileWidth, tileHeight);
+      if (cellHeight >= 16) {
+        checkerboardContext.fillStyle = "#fff";
+        checkerboardContext.font = `600 ${Math.max(9, Math.min(14, cellHeight * 0.3))}px sans-serif`;
+        checkerboardContext.textAlign = "center";
+        checkerboardContext.textBaseline = "middle";
+        checkerboardContext.fillText(`P${tile.port}`, x + tileWidth / 2, y + tileHeight / 2);
+      }
+    });
+  }
+
   checkerboardContext.strokeStyle = "rgba(255, 255, 255, 0.82)";
   checkerboardContext.lineWidth = Math.max(1, Math.min(1.5, cellHeight * 0.035));
   for (let column = 0; column <= columns; column += 1) {
@@ -158,6 +182,37 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
     checkerboardContext.lineTo(width, y);
     checkerboardContext.stroke();
   }
+
+  if (currentCalculation?.panelCount <= 2000 && cellHeight >= 17 && cellWidth >= 22) {
+    const [vertical, horizontal] = (document.querySelector("#signal-start")?.value || "top-left").split("-");
+    const startRight = horizontal === "right";
+    const startBottom = vertical === "bottom";
+    const zigzag = document.querySelector("#signal-routing")?.value === "zigzag";
+    let number = 1;
+    for (let line = 0; line < rows; line += 1) {
+      const actualRow = startBottom ? rows - line - 1 : line;
+      const reverse = zigzag && line % 2 === 1;
+      const rightToLeft = startRight !== reverse;
+      for (let step = 0; step < columns; step += 1) {
+        const actualColumn = rightToLeft ? columns - step - 1 : step;
+        checkerboardContext.fillStyle = "#182033";
+        checkerboardContext.font = `600 ${Math.max(8, Math.min(12, cellHeight * 0.22))}px sans-serif`;
+        checkerboardContext.textAlign = "center";
+        checkerboardContext.textBaseline = "middle";
+        checkerboardContext.fillText(
+          String(number),
+          (actualColumn + 0.5) * cellWidth,
+          (actualRow + 0.5) * cellHeight,
+        );
+        number += 1;
+      }
+    }
+  }
+  const printCanvas = document.querySelector("#print-checkerboard");
+  printCanvas.width = checkerboard.width;
+  printCanvas.height = checkerboard.height;
+  printCanvas.style.width = checkerboard.style.width;
+  printCanvas.getContext("2d").drawImage(checkerboard, 0, 0);
 }
 
 function clearInvalidResults() {
@@ -183,8 +238,704 @@ function clearInvalidResults() {
   checkerboard.width = 0;
   checkerboard.height = 0;
   checkerboard.style.width = "0";
+  document.querySelector("#print-checkerboard").width = 0;
+  document.querySelector("#print-checkerboard").height = 0;
   currentCalculation = null;
+  renderAdvancedCalculations();
   renderPackingList();
+}
+
+const technicalSettingInputs = {
+  powerMaxWatts: "#power-max-watts",
+  powerAverageWatts: "#power-average-watts",
+  powerVoltage: "#power-voltage",
+  powerPhase: "#power-phase",
+  powerFactor: "#power-factor",
+  powerCircuitAmps: "#power-circuit-amps",
+  powerReservePercent: "#power-reserve-percent",
+  wiringMethod: "#wiring-method",
+  wiringCustomCount: "#wiring-custom-count",
+  controllerLeadCount: "#controller-lead-count",
+  powerInfeedCount: "#power-infeed-count",
+  dataSparePercent: "#data-spare-percent",
+  powerSparePercent: "#power-spare-percent",
+  signalStart: "#signal-start",
+  signalRouting: "#signal-routing",
+};
+
+function getTechnicalSettings() {
+  const settings = {};
+  Object.entries(technicalSettingInputs).forEach(([key, selector]) => {
+    const input = document.querySelector(selector);
+    if (input.type === "number") {
+      if (input.value !== "") settings[key] = Number(input.value);
+    } else {
+      settings[key] = input.value;
+    }
+  });
+  settings.controllerModelId = selectedControllerModelId || null;
+  return settings;
+}
+
+function applyTechnicalSettings(settings) {
+  resetTechnicalSettings();
+  const safeSettings = settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {};
+  Object.entries(technicalSettingInputs).forEach(([key, selector]) => {
+    const input = document.querySelector(selector);
+    const value = safeSettings[key];
+    if (input.type === "number") {
+      input.value = typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+    } else if (typeof value === "string" && [...input.options].some((option) => option.value === value)) {
+      input.value = value;
+    }
+  });
+  selectedControllerModelId = typeof safeSettings.controllerModelId === "string"
+    ? safeSettings.controllerModelId
+    : "";
+  document.querySelector("#controller-model-select").value = selectedControllerModelId;
+  renderAdvancedCalculations();
+}
+
+function resetTechnicalSettings() {
+  Object.values(technicalSettingInputs).forEach((selector) => {
+    const input = document.querySelector(selector);
+    if (input.type === "number") input.value = "";
+    else input.selectedIndex = 0;
+  });
+  document.querySelector("#wiring-custom-count").value = "0";
+  document.querySelector("#controller-lead-count").value = "";
+  document.querySelector("#power-infeed-count").value = "";
+  document.querySelector("#data-spare-percent").value = "0";
+  document.querySelector("#power-spare-percent").value = "0";
+  selectedControllerModelId = "";
+  document.querySelector("#controller-model-select").value = "";
+  renderAdvancedCalculations();
+}
+
+function calculateCurrentPortAllocation() {
+  if (!currentCalculation) return null;
+  const model = controllerModels.find((item) => item.id === selectedControllerModelId);
+  if (!model) return null;
+  const panelPixelHeight = currentCalculation.panelType === "standard" ? 256 : 128;
+  return window.AdvancedCalculators.calculatePortAllocation({
+    columns: currentCalculation.columns,
+    rows: currentCalculation.rows,
+    panelPixelWidth: 128,
+    panelPixelHeight,
+    model,
+    startPosition: document.querySelector("#signal-start").value,
+    routing: document.querySelector("#signal-routing").value,
+  });
+}
+
+function renderAdvancedCalculations() {
+  const powerResults = document.querySelector("#power-results");
+  const phase = document.querySelector("#power-phase").value;
+  document.querySelector("#power-factor-field").hidden = phase !== "three";
+  const powerInput = {
+    panelCount: currentCalculation?.panelCount,
+    maxWattsPerPanel: Number(document.querySelector("#power-max-watts").value),
+    averageWattsPerPanel: Number(document.querySelector("#power-average-watts").value),
+    voltage: Number(document.querySelector("#power-voltage").value),
+    phase,
+    powerFactor: Number(document.querySelector("#power-factor").value),
+    circuitAmps: Number(document.querySelector("#power-circuit-amps").value),
+    reservePercent: Number(document.querySelector("#power-reserve-percent").value),
+  };
+  const powerFields = [
+    "#power-max-watts",
+    "#power-average-watts",
+    "#power-voltage",
+    "#power-circuit-amps",
+    "#power-reserve-percent",
+  ];
+  if (phase === "three") powerFields.push("#power-factor");
+  const hasPowerInput = powerFields
+    .every((selector) => document.querySelector(selector).value !== "");
+  const power = currentCalculation && hasPowerInput
+    ? window.AdvancedCalculators.calculatePower(powerInput)
+    : null;
+  powerResults.textContent = power
+    ? `최대 ${formatNumber(Math.round(power.maxWatts))}W · 평균 ${formatNumber(Math.round(power.averageWatts))}W\n최대 전류 ${power.maxCurrent.toFixed(1)}A · 평균 전류 ${power.averageCurrent.toFixed(1)}A\n회로 ${formatNumber(power.circuitCount)}개 · 회로당 최대 약 ${power.estimatedAmpsPerCircuit.toFixed(1)}A (여유율 반영 한도 ${power.availableAmpsPerCircuit.toFixed(1)}A)`
+    : currentCalculation && hasPowerInput
+      ? "입력 사양을 확인해 주세요. 평균 전력은 최대 전력을 초과할 수 없습니다."
+      : "패널 전력, 전압, 회로 사양, 여유율을 입력해 주세요.";
+
+  const allocation = calculateCurrentPortAllocation();
+  const controllerResults = document.querySelector("#controller-results");
+  const printControllerSummary = document.querySelector("#print-controller-summary");
+  const portList = document.querySelector("#controller-port-list");
+  portList.replaceChildren();
+  if (!selectedControllerModelId) {
+    controllerResults.textContent = controllerModels.length
+      ? "컨트롤러 모델을 선택하면 포트별 패널 배치를 계산합니다."
+      : "등록된 컨트롤러 모델이 없습니다.";
+  } else if (!allocation) {
+    controllerResults.textContent = "선택한 컨트롤러 모델을 찾을 수 없습니다.";
+  } else {
+    controllerResults.textContent = allocation.valid
+      ? `전체 ${formatNumber(allocation.totalPixels)}px · 사용 포트 ${formatNumber(allocation.usedPorts)}개 · 예비 포트 ${formatNumber(allocation.sparePorts)}개`
+      : allocation.reason;
+    (allocation.tiles || []).forEach((tile) => {
+      const item = document.createElement("p");
+      item.className = "controller-port-item";
+      item.style.setProperty("--port-color", tile.color);
+      item.textContent = `포트 ${tile.port}: ${tile.columns}열 × ${tile.rows}행 · ${formatNumber(tile.pixels)}px`;
+      portList.append(item);
+    });
+  }
+  printControllerSummary.textContent = allocation?.valid
+    ? `${controllerModels.find((model) => model.id === selectedControllerModelId)?.manufacturer || ""} ${controllerModels.find((model) => model.id === selectedControllerModelId)?.model_name || ""} · 사용 ${allocation.usedPorts}포트 / 예비 ${allocation.sparePorts}포트 · 번호는 신호 연결 순서`
+    : `${document.querySelector("#signal-routing").value === "zigzag" ? "지그재그" : "순차"} 신호 연결 · 번호는 신호 연결 순서`;
+
+  const wiringResults = document.querySelector("#wiring-results");
+  if (!currentCalculation) {
+    wiringResults.textContent = "LED 월 크기를 입력하면 케이블 수량을 계산합니다.";
+    return;
+  }
+  const wiringCounts = getWiringCounts();
+  const leadCount = Number(document.querySelector("#controller-lead-count").value);
+  const infeedCount = Number(document.querySelector("#power-infeed-count").value);
+  const validCounts = [leadCount, infeedCount].every((count) => Number.isInteger(count) && count >= 0);
+  wiringResults.textContent = wiringCounts && validCounts
+    ? `이더콘 점퍼 ${formatNumber(wiringCounts.data.totalCount)}개 (${formatNumber(wiringCounts.data.baseCount)} + 예비 ${formatNumber(wiringCounts.data.spareCount)}) · 파워콘 점퍼 ${formatNumber(wiringCounts.power.totalCount)}개 (${formatNumber(wiringCounts.power.baseCount)} + 예비 ${formatNumber(wiringCounts.power.spareCount)})\n컨트롤러 연결 장선 ${formatNumber(leadCount)}개 · 전원 인입선 ${formatNumber(infeedCount)}개`
+    : "배선 수량과 예비율은 0 이상의 정수, 예비율은 0~100%로 입력해 주세요.";
+}
+
+function getWiringCounts() {
+  if (!currentCalculation) return null;
+  const input = {
+    columns: currentCalculation.columns,
+    rows: currentCalculation.rows,
+    method: document.querySelector("#wiring-method").value,
+    customCount: Number(document.querySelector("#wiring-custom-count").value),
+  };
+  const data = window.AdvancedCalculators.calculateWiring({
+    ...input,
+    sparePercent: Number(document.querySelector("#data-spare-percent").value),
+  });
+  const power = window.AdvancedCalculators.calculateWiring({
+    ...input,
+    sparePercent: Number(document.querySelector("#power-spare-percent").value),
+  });
+  return data && power ? { data, power } : null;
+}
+
+function renderControllerModels() {
+  const select = document.querySelector("#controller-model-select");
+  const selectedId = selectedControllerModelId;
+  select.replaceChildren(makeOption(
+    controllerModels.length ? "컨트롤러 모델을 선택하세요" : "등록된 모델이 없습니다",
+    "",
+  ));
+  controllerModels.forEach((model) => {
+    select.append(makeOption(`${model.manufacturer} ${model.model_name} · ${model.port_count}포트`, model.id));
+  });
+  selectedControllerModelId = controllerModels.some((model) => model.id === selectedId) ? selectedId : "";
+  select.value = selectedControllerModelId;
+
+  const list = document.querySelector("#controller-model-list");
+  list.replaceChildren();
+  controllerModels.forEach((model) => {
+    const row = document.createElement("div");
+    row.className = "controller-model-row";
+    const details = document.createElement("span");
+    details.textContent = `${model.manufacturer} ${model.model_name} · ${model.port_count}포트 · 포트당 ${formatNumber(model.port_max_pixels)}px${model.notes ? ` · ${model.notes}` : ""}`;
+    row.append(details);
+    if (isAdmin()) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-danger";
+      remove.textContent = "삭제";
+      remove.addEventListener("click", () => deleteControllerModel(model));
+      row.append(remove);
+    }
+    list.append(row);
+  });
+  renderAdvancedCalculations();
+  if (currentCalculation) {
+    updateCheckerboard(
+      currentCalculation.columns,
+      currentCalculation.rows,
+      currentCalculation.panelType === "standard" ? 0.5 : 1,
+    );
+  }
+}
+
+async function loadControllerModels() {
+  const records = await supabaseRequest(
+    "/rest/v1/controller_models?select=id,manufacturer,model_name,port_count,port_max_pixels,port_max_width,port_max_height,total_pixels,notes&order=manufacturer.asc,model_name.asc",
+  );
+  if (!Array.isArray(records)) throw new Error("컨트롤러 사양 목록 형식이 올바르지 않습니다.");
+  controllerModels = records;
+  renderControllerModels();
+  return true;
+}
+
+async function saveControllerModel(event) {
+  event.preventDefault();
+  if (!isAdmin()) return;
+  const form = document.querySelector("#controller-model-form");
+  if (!form.reportValidity()) return;
+  const model = {
+    manufacturer: document.querySelector("#controller-manufacturer").value.trim(),
+    model_name: document.querySelector("#controller-model-name").value.trim(),
+    port_count: Number(document.querySelector("#controller-port-count").value),
+    port_max_pixels: Number(document.querySelector("#controller-port-pixels").value),
+    port_max_width: Number(document.querySelector("#controller-port-width").value),
+    port_max_height: Number(document.querySelector("#controller-port-height").value),
+    total_pixels: Number(document.querySelector("#controller-total-pixels").value),
+    notes: document.querySelector("#controller-notes").value.trim() || null,
+  };
+  try {
+    await supabaseRequest("/rest/v1/controller_models?select=id", { method: "POST", body: model });
+    form.reset();
+    await loadControllerModels();
+    setDbStatus("컨트롤러 사양을 저장했습니다", "success");
+  } catch (error) {
+    setDbStatus("컨트롤러 사양을 저장하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  }
+}
+
+async function deleteControllerModel(model) {
+  if (!isAdmin() || !window.confirm(`“${model.manufacturer} ${model.model_name}” 사양을 삭제할까요?`)) return;
+  try {
+    await supabaseRequest(`/rest/v1/controller_models?id=eq.${encodeURIComponent(model.id)}`, { method: "DELETE" });
+    if (selectedControllerModelId === model.id) selectedControllerModelId = "";
+    await loadControllerModels();
+    setDbStatus("컨트롤러 사양을 삭제했습니다", "success");
+  } catch (error) {
+    setDbStatus("컨트롤러 사양을 삭제하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  }
+}
+
+function renderInventory() {
+  const selector = document.querySelector("#inventory-item-select");
+  const selectedId = selector.value;
+  selector.replaceChildren(makeOption(
+    inventoryItems.length ? "장비를 선택하세요" : "재고 항목이 없습니다",
+    "",
+  ));
+  inventoryItems.forEach((item) => {
+    selector.append(makeOption(
+      `${item.name} · 사용 가능 ${formatNumber(Number(item.available_quantity))} / ${formatNumber(Number(item.quantity))} ${item.unit}`,
+      item.id,
+    ));
+  });
+  if (inventoryItems.some((item) => item.id === selectedId)) selector.value = selectedId;
+  selector.disabled = inventoryItems.length === 0;
+  document.querySelector("#inventory-item-form").hidden = !isAdmin();
+  renderInventoryStockList();
+  renderInventoryComparison();
+  renderProjectEquipment();
+}
+
+function renderInventoryStockList() {
+  const list = document.querySelector("#inventory-stock-list");
+  list.replaceChildren();
+  if (inventoryItems.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-note";
+    empty.textContent = accessToken ? "등록된 창고 재고가 없습니다." : "로그인하면 창고 재고를 확인할 수 있습니다.";
+    list.append(empty);
+    return;
+  }
+  inventoryItems.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "inventory-stock-row";
+    const description = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = item.name;
+    const detail = document.createElement("span");
+    detail.textContent = [
+      item.model,
+      item.specification,
+      `${formatNumber(Number(item.quantity))} ${item.unit}`,
+      item.location,
+      item.notes,
+    ].filter(Boolean).join(" · ");
+    description.append(name, detail);
+    row.append(description);
+    if (isAdmin()) {
+      const actions = document.createElement("div");
+      actions.className = "catalog-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button-secondary";
+      edit.textContent = "수정";
+      edit.addEventListener("click", () => {
+        document.querySelector("#inventory-name").value = item.name;
+        document.querySelector("#inventory-model").value = item.model || "";
+        document.querySelector("#inventory-specification").value = item.specification || "";
+        document.querySelector("#inventory-stock-quantity").value = item.quantity;
+        document.querySelector("#inventory-unit").value = item.unit;
+        document.querySelector("#inventory-location").value = item.location || "";
+        document.querySelector("#inventory-notes").value = item.notes || "";
+        document.querySelector("#inventory-item-form").dataset.editingId = item.id;
+        document.querySelector("#inventory-item-form button[type=submit]").textContent = "수정 내용 저장";
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-danger";
+      remove.textContent = "삭제";
+      remove.addEventListener("click", () => deleteInventoryItem(item));
+      actions.append(edit, remove);
+      row.append(actions);
+    }
+    list.append(row);
+  });
+}
+
+function getPreparedMaterialRequirements() {
+  const requirements = [];
+  if (currentCalculation) {
+    const wiringCounts = getWiringCounts();
+    requirements.push(
+      { name: "LED 패널", quantity: currentCalculation.panelCount, unit: "장" },
+      {
+        name: "이더콘 케이블 (단선)",
+        quantity: wiringCounts?.data.totalCount ?? currentCalculation.jumperCount,
+        unit: "개",
+      },
+      {
+        name: "파워콘 케이블 (단선)",
+        quantity: wiringCounts?.power.totalCount ?? currentCalculation.jumperCount,
+        unit: "개",
+      },
+    );
+    const leadCount = Number(document.querySelector("#controller-lead-count").value);
+    const infeedCount = Number(document.querySelector("#power-infeed-count").value);
+    if (Number.isInteger(leadCount) && leadCount > 0) {
+      requirements.push({ name: "컨트롤러 연결 장선", quantity: leadCount, unit: "개" });
+    }
+    if (Number.isInteger(infeedCount) && infeedCount > 0) {
+      requirements.push({ name: "전원 인입선", quantity: infeedCount, unit: "개" });
+    }
+  }
+  selectedMaterials.forEach(({ material, quantity }) => {
+    requirements.push({
+      name: material.name,
+      quantity,
+      unit: material.unit,
+      notes: material.notes || "",
+    });
+  });
+  return requirements;
+}
+
+function renderInventoryComparison() {
+  const summary = document.querySelector("#inventory-summary");
+  summary.replaceChildren();
+  const matched = getPreparedMaterialRequirements().map((requirement) => {
+    const item = inventoryItems.find((stock) => (
+      stock.name.trim().toLocaleLowerCase("ko") === requirement.name.trim().toLocaleLowerCase("ko")
+      && stock.unit.trim().toLocaleLowerCase("ko") === requirement.unit.trim().toLocaleLowerCase("ko")
+    ));
+    return item ? { requirement, item } : null;
+  }).filter(Boolean);
+  const heading = document.createElement("h3");
+  heading.textContent = "준비서 필요량과 재고 비교";
+  summary.append(heading);
+  if (matched.length === 0) {
+    const message = document.createElement("p");
+    message.className = "empty-note";
+    message.textContent = "준비서 자재명·단위와 일치하는 재고 항목이 있으면 부족 수량을 표시합니다.";
+    summary.append(message);
+    return;
+  }
+  const table = document.createElement("table");
+  table.className = "inventory-comparison-table";
+  const head = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  ["자재", "필요", "현재 보유", "부족"].forEach((text) => {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = text;
+    headerRow.append(cell);
+  });
+  head.append(headerRow);
+  const body = document.createElement("tbody");
+  matched.forEach(({ requirement, item }) => {
+    const availableQuantity = window.Inventory.availableForProject(
+      Number(item.available_quantity ?? item.quantity),
+      projectEquipment,
+      item.id,
+    );
+    const shortage = window.Inventory.shortage(requirement.quantity, availableQuantity);
+    const row = document.createElement("tr");
+    if (shortage > 0) row.className = "inventory-shortage";
+    [requirement.name, `${formatNumber(requirement.quantity)} ${requirement.unit}`, `${formatNumber(availableQuantity)} ${item.unit}`, `${formatNumber(shortage)} ${item.unit}`]
+      .forEach((text) => {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        row.append(cell);
+      });
+    body.append(row);
+  });
+  table.append(head, body);
+  summary.append(table);
+}
+
+function renderProjectEquipment() {
+  const list = document.querySelector("#project-equipment-list");
+  list.replaceChildren();
+  if (!activeProjectId) {
+    const empty = document.createElement("p");
+    empty.className = "empty-note";
+    empty.textContent = "장비를 예약하거나 반출하려면 프로젝트를 먼저 저장하세요.";
+    list.append(empty);
+    return;
+  }
+  if (projectEquipment.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-note";
+    empty.textContent = "이 프로젝트에 예약된 장비가 없습니다.";
+    list.append(empty);
+    return;
+  }
+  projectEquipment.forEach((entry) => {
+    const row = document.createElement("article");
+    row.className = "project-equipment-row";
+    const name = document.createElement("strong");
+    name.textContent = entry.inventory_items?.name || "재고 항목 삭제됨";
+    const state = document.createElement("p");
+    state.textContent = `예약 ${formatNumber(Number(entry.reserved_quantity))} · 반출 ${formatNumber(Number(entry.checked_out_quantity))} · 반납 ${formatNumber(Number(entry.returned_quantity))} · 파손 ${formatNumber(Number(entry.damaged_quantity))} · 분실 ${formatNumber(Number(entry.lost_quantity))}`;
+    const due = document.createElement("span");
+    due.textContent = [
+      entry.checkout_by ? `담당 ${entry.checkout_by}` : "",
+      entry.due_at ? `반납 예정 ${entry.due_at}` : "",
+      entry.notes,
+    ].filter(Boolean).join(" · ");
+    row.append(name, state);
+    if (due.textContent) row.append(due);
+    list.append(row);
+  });
+}
+
+async function loadInventoryItems() {
+  const records = await supabaseRequest(
+    "/rest/v1/inventory_availability?select=id,name,model,specification,quantity,available_quantity,unit,location,notes,updated_at&order=name.asc",
+  );
+  if (!Array.isArray(records)) throw new Error("재고 목록 형식이 올바르지 않습니다.");
+  inventoryItems = records;
+  renderInventory();
+  return true;
+}
+
+async function loadProjectEquipment() {
+  if (!activeProjectId) {
+    equipmentRequestSequence += 1;
+    projectEquipment = [];
+    renderProjectEquipment();
+    return true;
+  }
+  const requestSequence = ++equipmentRequestSequence;
+  const requestedProjectId = activeProjectId;
+  let records;
+  try {
+    records = await supabaseRequest(
+      `/rest/v1/project_equipment?select=id,project_id,inventory_item_id,reserved_quantity,checked_out_quantity,returned_quantity,damaged_quantity,lost_quantity,checkout_by,checkout_at,due_at,notes,inventory_items(name,unit)&project_id=eq.${encodeURIComponent(requestedProjectId)}&order=created_at.asc`,
+    );
+  } catch (error) {
+    if (requestSequence !== equipmentRequestSequence || requestedProjectId !== activeProjectId) return true;
+    throw error;
+  }
+  if (!Array.isArray(records)) throw new Error("프로젝트 장비 목록 형식이 올바르지 않습니다.");
+  if (requestSequence !== equipmentRequestSequence || requestedProjectId !== activeProjectId) return true;
+  projectEquipment = records;
+  renderProjectEquipment();
+  renderInventoryComparison();
+  return true;
+}
+
+async function saveInventoryItem(event) {
+  event.preventDefault();
+  if (!isAdmin()) return;
+  const form = document.querySelector("#inventory-item-form");
+  if (!form.reportValidity()) return;
+  const item = {
+    name: document.querySelector("#inventory-name").value.trim(),
+    model: document.querySelector("#inventory-model").value.trim() || null,
+    specification: document.querySelector("#inventory-specification").value.trim() || null,
+    quantity: Number(document.querySelector("#inventory-stock-quantity").value),
+    unit: document.querySelector("#inventory-unit").value.trim(),
+    location: document.querySelector("#inventory-location").value.trim() || null,
+    notes: document.querySelector("#inventory-notes").value.trim() || null,
+  };
+  const editingId = form.dataset.editingId;
+  try {
+    const records = await supabaseRequest(
+      editingId
+        ? `/rest/v1/inventory_items?id=eq.${encodeURIComponent(editingId)}&select=id`
+        : "/rest/v1/inventory_items?select=id",
+      { method: editingId ? "PATCH" : "POST", body: item },
+    );
+    if (!Array.isArray(records) || records.length !== 1) throw new Error("저장한 재고 항목을 확인할 수 없습니다.");
+    form.reset();
+    delete form.dataset.editingId;
+    form.querySelector("button[type=submit]").textContent = "재고 저장";
+    await loadInventoryItems();
+    setDbStatus(editingId ? "재고 정보를 수정했습니다" : "재고 항목을 저장했습니다", "success");
+  } catch (error) {
+    setDbStatus("재고를 저장하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  }
+}
+
+async function deleteInventoryItem(item) {
+  if (!isAdmin() || !window.confirm(`“${item.name}” 재고 항목을 삭제할까요?`)) return;
+  try {
+    await supabaseRequest(`/rest/v1/inventory_items?id=eq.${encodeURIComponent(item.id)}`, { method: "DELETE" });
+    await loadInventoryItems();
+    setDbStatus("재고 항목을 삭제했습니다", "success");
+  } catch (error) {
+    setDbStatus("재고 항목을 삭제하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  }
+}
+
+async function recordEquipmentMovement(action) {
+  if (!activeProjectId) {
+    setProjectStatus("장비 관리를 사용하려면 프로젝트를 먼저 저장하세요", "error");
+    return;
+  }
+  const inventoryItemId = document.querySelector("#inventory-item-select").value;
+  const quantityInput = document.querySelector("#inventory-movement-quantity");
+  const quantity = Number(quantityInput.value);
+  if (!inventoryItemId || !quantityInput.checkValidity() || !Number.isFinite(quantity) || quantity <= 0) {
+    quantityInput.reportValidity();
+    setProjectStatus("재고 장비와 0보다 큰 수량을 입력해 주세요", "error");
+    return;
+  }
+  try {
+    await supabaseRequest("/rest/v1/rpc/record_equipment_movement", {
+      method: "POST",
+      body: {
+        p_project_id: activeProjectId,
+        p_inventory_item_id: inventoryItemId,
+        p_action: action,
+        p_quantity: quantity,
+        p_checkout_by: document.querySelector("#inventory-checkout-by").value.trim() || null,
+        p_due_at: document.querySelector("#inventory-due-date").value || null,
+      },
+    });
+    await Promise.all([loadInventoryItems(), loadProjectEquipment()]);
+    setProjectStatus("장비 상태를 기록했습니다", "success");
+  } catch (error) {
+    setProjectStatus("장비 상태를 기록하지 못했습니다", "error");
+    setDbStatus(error.message, "error");
+  }
+}
+
+function exportProjectCsv() {
+  if (!currentCalculation) {
+    widthInput.reportValidity();
+    heightInput.reportValidity();
+    return;
+  }
+  const rows = [
+    ["구분", "항목", "수량", "단위", "비고"],
+    ["프로젝트", "프로젝트명", document.querySelector("#project-name").value.trim(), "", ""],
+    ["프로젝트", "장소", document.querySelector("#venue").value.trim(), "", ""],
+    ["프로젝트", "행사 날짜", document.querySelector("#event-date").value, "", ""],
+    ["프로젝트", "담당자", document.querySelector("#contact-name").value.trim(), "", ""],
+    ["LED 계산", "벽 크기", `${currentCalculation.wallWidth} × ${currentCalculation.wallHeight}`, "m", ""],
+    ["LED 계산", "패널 규격", currentCalculation.panelSize, "", ""],
+    ["LED 계산", "패널 수", currentCalculation.panelCount, "장", ""],
+    ["LED 계산", "박스 수", currentCalculation.boxCount, "박스", ""],
+    ["LED 계산", "해상도", `${currentCalculation.resolutionWidth} × ${currentCalculation.resolutionHeight}`, "px", ""],
+  ];
+  const power = window.AdvancedCalculators.calculatePower({
+    panelCount: currentCalculation.panelCount,
+    maxWattsPerPanel: Number(document.querySelector("#power-max-watts").value),
+    averageWattsPerPanel: Number(document.querySelector("#power-average-watts").value),
+    voltage: Number(document.querySelector("#power-voltage").value),
+    phase: document.querySelector("#power-phase").value,
+    powerFactor: Number(document.querySelector("#power-factor").value),
+    circuitAmps: Number(document.querySelector("#power-circuit-amps").value),
+    reservePercent: Number(document.querySelector("#power-reserve-percent").value),
+  });
+  if (power) {
+    rows.push(
+      ["전력 계산", "최대 소비전력", power.maxWatts, "W", ""],
+      ["전력 계산", "평균 소비전력", power.averageWatts, "W", ""],
+      ["전력 계산", "최대 예상 전류", power.maxCurrent, "A", document.querySelector("#power-phase").value],
+      ["전력 계산", "평균 예상 전류", power.averageCurrent, "A", ""],
+      ["전력 계산", "필요 회로", power.circuitCount, "회로", ""],
+    );
+  }
+  const allocation = calculateCurrentPortAllocation();
+  if (allocation?.valid) {
+    rows.push(
+      ["컨트롤러", "사용 포트", allocation.usedPorts, "포트", ""],
+      ["컨트롤러", "예비 포트", allocation.sparePorts, "포트", ""],
+    );
+  }
+  getPreparedMaterialRequirements().forEach((requirement) => {
+    rows.push(["준비 자재", requirement.name, requirement.quantity, requirement.unit, requirement.notes || ""]);
+    const stock = inventoryItems.find((item) => (
+      item.name.trim().toLocaleLowerCase("ko") === requirement.name.trim().toLocaleLowerCase("ko")
+      && item.unit.trim().toLocaleLowerCase("ko") === requirement.unit.trim().toLocaleLowerCase("ko")
+    ));
+    if (stock) {
+      const available = window.Inventory.availableForProject(
+        Number(stock.available_quantity ?? stock.quantity),
+        projectEquipment,
+        stock.id,
+      );
+      rows.push([
+        "재고 비교",
+        requirement.name,
+        window.Inventory.shortage(requirement.quantity, available),
+        requirement.unit,
+        `필요 ${requirement.quantity} / 사용 가능 ${available}`,
+      ]);
+    }
+  });
+  projectEquipment.forEach((entry) => {
+    rows.push([
+      "장비 반출",
+      entry.inventory_items?.name || "재고 항목",
+      entry.checked_out_quantity,
+      entry.inventory_items?.unit || "",
+      `예약 ${entry.reserved_quantity}; 반납 ${entry.returned_quantity}; 파손 ${entry.damaged_quantity}; 분실 ${entry.lost_quantity}`,
+    ]);
+  });
+  const filename = `${(document.querySelector("#project-name").value.trim() || "ledwall-project").replace(/[\\/:*?"<>|]/g, "_")}.csv`;
+  window.Printer.downloadCsv(rows, filename);
+}
+
+function openPrintPreview() {
+  if (!currentCalculation) {
+    widthInput.reportValidity();
+    heightInput.reportValidity();
+    return;
+  }
+  const itemCount = document.querySelectorAll("#packing-list tr").length;
+  const estimatedPages = window.Printer.preparePreview(
+    document.querySelector("#print-sheet"),
+    document.querySelector("#print-preview-content"),
+    itemCount,
+  );
+  document.querySelector("#print-page-estimate").textContent =
+    `A4 세로 · 예상 ${estimatedPages}페이지 (항목 수에 따른 참고값)`;
+  document.querySelector("#print-preview-dialog").showModal();
+}
+
+function downloadLayoutImage() {
+  if (!currentCalculation) {
+    widthInput.reportValidity();
+    heightInput.reportValidity();
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = checkerboard.toDataURL("image/png");
+  link.download = `${(document.querySelector("#project-name").value.trim() || "ledwall-layout").replace(/[\\/:*?"<>|]/g, "_")}.png`;
+  document.body.append(link);
+  link.click();
+  link.remove();
 }
 
 function updateProjectDetails() {
@@ -425,6 +1176,7 @@ function setProjectForm(project) {
   document.querySelector("#contact-name").value = project.contact_name ?? "";
   widthInput.value = String(project.wall_width);
   heightInput.value = String(project.wall_height);
+  applyTechnicalSettings(project.technical_settings);
   const panelType = project.panel_type === "square" ? "square" : "standard";
   panelOptions.forEach((option) => {
     option.checked = option.value === panelType;
@@ -450,6 +1202,10 @@ function setProjectForm(project) {
   updateProjectDetails();
   renderSelectedMaterials();
   updateCalculator();
+  renderInventoryComparison();
+  void loadProjectEquipment().catch((error) => {
+    setProjectStatus(`프로젝트 장비를 불러오지 못했습니다: ${error.message}`, "error");
+  });
   activeProjectLabel.textContent = project.name;
   activeProjectVersion = Number(project.version) || 1;
   conflictProjectId = null;
@@ -467,6 +1223,43 @@ function getProjectPayload() {
   if (!currentCalculation) {
     widthInput.reportValidity();
     heightInput.reportValidity();
+    return null;
+  }
+  const powerFields = [
+    "#power-max-watts",
+    "#power-average-watts",
+    "#power-voltage",
+    "#power-circuit-amps",
+    "#power-reserve-percent",
+  ];
+  if (document.querySelector("#power-phase").value === "three") powerFields.push("#power-factor");
+  const completePowerInput = powerFields.every((selector) => document.querySelector(selector).value !== "");
+  if (completePowerInput) {
+    const power = window.AdvancedCalculators.calculatePower({
+      panelCount: currentCalculation.panelCount,
+      maxWattsPerPanel: Number(document.querySelector("#power-max-watts").value),
+      averageWattsPerPanel: Number(document.querySelector("#power-average-watts").value),
+      voltage: Number(document.querySelector("#power-voltage").value),
+      phase: document.querySelector("#power-phase").value,
+      powerFactor: Number(document.querySelector("#power-factor").value),
+      circuitAmps: Number(document.querySelector("#power-circuit-amps").value),
+      reservePercent: Number(document.querySelector("#power-reserve-percent").value),
+    });
+    if (!power) {
+      setProjectStatus("전력 계산 입력 사양을 확인해 주세요", "error");
+      return null;
+    }
+  }
+  const invalidSetting = Object.values(technicalSettingInputs)
+    .map((selector) => document.querySelector(selector))
+    .find((input) => !input.checkValidity());
+  if (invalidSetting) {
+    invalidSetting.reportValidity();
+    setProjectStatus("기술 계산 입력값을 확인해 주세요", "error");
+    return null;
+  }
+  if (!getWiringCounts()) {
+    setProjectStatus("배선 수량과 예비율 입력값을 확인해 주세요", "error");
     return null;
   }
 
@@ -498,6 +1291,7 @@ function getProjectPayload() {
     wall_height: currentCalculation.wallHeight,
     panel_type: currentCalculation.panelType,
     materials: projectMaterials,
+    technical_settings: getTechnicalSettings(),
   };
 }
 
@@ -587,6 +1381,7 @@ async function saveProject({ duplicateFrom = null } = {}) {
       wall_height: Number(duplicateFrom.wall_height),
       panel_type: duplicateFrom.panel_type,
       materials: Array.isArray(duplicateFrom.materials) ? duplicateFrom.materials : [],
+      technical_settings: duplicateFrom.technical_settings || {},
     }
     : getProjectPayload();
   if (!payload) return;
@@ -616,8 +1411,8 @@ async function saveProject({ duplicateFrom = null } = {}) {
 
   try {
     const path = shouldUpdate
-      ? `/rest/v1/projects?id=eq.${encodeURIComponent(activeProjectId)}&version=eq.${encodeURIComponent(activeProjectVersion)}&deleted_at=is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by`
-      : "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by";
+      ? `/rest/v1/projects?id=eq.${encodeURIComponent(activeProjectId)}&version=eq.${encodeURIComponent(activeProjectVersion)}&deleted_at=is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,technical_settings,created_at,updated_at,version,deleted_at,deleted_by`
+      : "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,technical_settings,created_at,updated_at,version,deleted_at,deleted_by";
     const saved = await supabaseRequest(path, {
       method: shouldUpdate ? "PATCH" : "POST",
       body: payload,
@@ -683,8 +1478,11 @@ function startNewProject() {
     option.closest(".panel-option").classList.toggle("selected", option.checked);
   });
   selectedMaterials = [];
+  resetTechnicalSettings();
+  projectEquipment = [];
   updateProjectDetails();
   renderSelectedMaterials();
+  renderInventory();
   updateCalculator();
   updateProjectControls();
   setProjectStatus("새 프로젝트 작성 중", "neutral");
@@ -709,7 +1507,7 @@ async function deleteProject(project) {
   setProjectStatus("프로젝트 삭제 중", "loading");
   try {
     const deleted = await supabaseRequest(
-      `/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}&version=eq.${encodeURIComponent(project.version)}&deleted_at=is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by`,
+      `/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}&version=eq.${encodeURIComponent(project.version)}&deleted_at=is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,technical_settings,created_at,updated_at,version,deleted_at,deleted_by`,
       { method: "PATCH", body: { deleted_at: new Date().toISOString(), deleted_by: currentUser.id } },
     );
     if (!Array.isArray(deleted) || deleted.length !== 1) {
@@ -733,7 +1531,7 @@ async function restoreProject(project) {
   setProjectStatus("프로젝트 복구 중", "loading");
   try {
     const restored = await supabaseRequest(
-      `/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}&version=eq.${encodeURIComponent(project.version)}&deleted_at=not.is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by`,
+      `/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}&version=eq.${encodeURIComponent(project.version)}&deleted_at=not.is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,technical_settings,created_at,updated_at,version,deleted_at,deleted_by`,
       { method: "PATCH", body: { deleted_at: null, deleted_by: null } },
     );
     if (!Array.isArray(restored) || restored.length !== 1) {
@@ -753,7 +1551,7 @@ async function reloadLatestProject() {
   if (!window.confirm("현재 화면에서 저장하지 않은 변경 내용은 사라집니다. 최신 버전을 불러올까요?")) return;
   try {
     const records = await supabaseRequest(
-      `/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by&id=eq.${encodeURIComponent(conflictProjectId)}&deleted_at=is.null`,
+      `/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,technical_settings,created_at,updated_at,version,deleted_at,deleted_by&id=eq.${encodeURIComponent(conflictProjectId)}&deleted_at=is.null`,
     );
     if (!Array.isArray(records) || records.length !== 1) {
       throw new Error("최신 프로젝트를 찾을 수 없습니다.");
@@ -788,26 +1586,13 @@ function updateCalculator() {
   }
 
   const panelType = document.querySelector('input[name="panel-size"]:checked').value;
-  const panelWidth = 0.5;
-  const panelHeight = panelType === "standard" ? 1 : 0.5;
-  const panelPixelWidth = 128;
-  const panelPixelHeight = panelType === "standard" ? 256 : 128;
-  const columnsExact = wallWidth / panelWidth;
-  const rowsExact = wallHeight / panelHeight;
-  const columns = Math.ceil(columnsExact - Number.EPSILON * Math.max(1, columnsExact) * 4);
-  const rows = Math.ceil(rowsExact - Number.EPSILON * Math.max(1, rowsExact) * 4);
-  const panelCount = columns * rows;
-  const boxCount = Math.ceil(panelCount / BOX_CAPACITY);
-  const installedWidth = columns * panelWidth;
-  const installedHeight = rows * panelHeight;
-  const resolutionWidth = columns * panelPixelWidth;
-  const resolutionHeight = rows * panelPixelHeight;
-  const jumperCount = rows * Math.max(0, columns - 1);
-  const panelSize = panelType === "standard" ? "500 × 1000mm" : "500 × 500mm";
-
-  currentCalculation = {
-    wallWidth,
-    wallHeight,
+  const wall = window.LedCalculator.calculateWall({ wallWidth, wallHeight, panelType });
+  if (!wall) {
+    clearInvalidResults();
+    return;
+  }
+  currentCalculation = { wallWidth, wallHeight, ...wall };
+  const {
     columns,
     rows,
     panelCount,
@@ -816,11 +1601,9 @@ function updateCalculator() {
     installedHeight,
     resolutionWidth,
     resolutionHeight,
-    pixelCount: resolutionWidth * resolutionHeight,
     jumperCount,
     panelSize,
-    panelType,
-  };
+  } = currentCalculation;
 
   document.querySelector("#panel-count").textContent = formatNumber(panelCount);
   document.querySelector("#box-count").textContent = formatNumber(boxCount);
@@ -840,6 +1623,7 @@ function updateCalculator() {
   document.querySelector("#print-box-count").textContent = `${formatNumber(boxCount)}박스 · 박스당 ${BOX_CAPACITY}장`;
 
   updateCheckerboard(columns, rows, panelWidth / panelHeight);
+  renderAdvancedCalculations();
   renderPackingList();
 }
 
@@ -856,22 +1640,45 @@ function renderPackingList() {
 
   const items = [];
   if (currentCalculation) {
+    const wiringCounts = getWiringCounts();
+    const dataCount = wiringCounts?.data.totalCount ?? currentCalculation.jumperCount;
+    const powerCount = wiringCounts?.power.totalCount ?? currentCalculation.jumperCount;
     items.push(
       {
         category: "자동 산정",
         name: "이더콘 케이블 (단선)",
-        specification: "패널 간 데이터 점퍼 · 입력선 별도",
-        quantity: currentCalculation.jumperCount,
+        specification: "패널 간 데이터 점퍼 · 예비율 반영",
+        quantity: dataCount,
         unit: "개",
       },
       {
         category: "자동 산정",
         name: "파워콘 케이블 (단선)",
-        specification: "패널 간 전원 점퍼 · 인입선 별도",
-        quantity: currentCalculation.jumperCount,
+        specification: "패널 간 전원 점퍼 · 예비율 반영",
+        quantity: powerCount,
         unit: "개",
       },
     );
+    const leadCount = Number(document.querySelector("#controller-lead-count").value);
+    const infeedCount = Number(document.querySelector("#power-infeed-count").value);
+    if (Number.isInteger(leadCount) && leadCount > 0) {
+      items.push({
+        category: "자동 산정",
+        name: "컨트롤러 연결 장선",
+        specification: "포트와 LED 월 사이 연결",
+        quantity: leadCount,
+        unit: "개",
+      });
+    }
+    if (Number.isInteger(infeedCount) && infeedCount > 0) {
+      items.push({
+        category: "자동 산정",
+        name: "전원 인입선",
+        specification: "현장 분전반에서 LED 월로 연결",
+        quantity: infeedCount,
+        unit: "개",
+      });
+    }
   }
 
   const nonzeroItems = items.filter((item) => item.quantity > 0);
@@ -1051,6 +1858,7 @@ function renderSelectedMaterials() {
     empty.className = "empty-note";
     empty.textContent = "자재를 추가하면 인쇄 준비서에 포함됩니다.";
     list.append(empty);
+    renderInventoryComparison();
     return;
   }
 
@@ -1073,6 +1881,7 @@ function renderSelectedMaterials() {
     item.append(description, removeButton);
     list.append(item);
   });
+  renderInventoryComparison();
 }
 
 function updateAuthControls(isAuthenticated) {
@@ -1087,6 +1896,8 @@ function updateAuthControls(isAuthenticated) {
   document.querySelector("#catalog-unit").disabled = !isAdmin();
   document.querySelector("#catalog-notes").disabled = !isAdmin();
   catalogCancelButton.disabled = !isAdmin();
+  document.querySelector("#controller-model-form").hidden = !isAdmin();
+  document.querySelector("#inventory-item-form").hidden = !isAdmin();
   renderMaterialSelection();
   renderCatalogMaterials();
   updateProjectControls();
@@ -1291,7 +2102,7 @@ async function updateUserRole(user, role, button) {
 async function exportBackup() {
   if (!accessToken || !isAdmin()) return;
   setDbStatus("백업 준비 중", "loading");
-  const backup = await supabaseRequest("/rest/v1/rpc/export_backup", {
+  const backup = await supabaseRequest("/rest/v1/rpc/export_full_backup", {
     method: "POST",
     body: {},
   });
@@ -1311,7 +2122,7 @@ async function exportBackup() {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setDbStatus("프로젝트와 자재 JSON 백업을 다운로드했습니다", "success");
+  setDbStatus("프로젝트·자재·컨트롤러·재고 JSON 백업을 다운로드했습니다", "success");
 }
 
 async function restoreBackupFile(file) {
@@ -1334,13 +2145,14 @@ async function restoreBackupFile(file) {
     throw new Error(`백업 파일 검증 실패: ${validation.errors.join(" ")}`);
   }
   if (!window.confirm(
-    `프로젝트 ${formatNumber(backup.projects.length)}개와 자재 ${formatNumber(backup.materials.length)}개를 복원할까요?\n같은 ID의 데이터는 덮어쓰며, DB 제약 조건 위반 시 전체 복원이 취소됩니다.`,
+    `프로젝트 ${formatNumber(backup.projects.length)}개, 자재 ${formatNumber(backup.materials.length)}개, 컨트롤러 ${formatNumber(backup.controllerModels?.length || 0)}개, 재고 ${formatNumber(backup.inventoryItems?.length || 0)}개를 복원할까요?\n같은 ID의 데이터는 덮어쓰며, DB 제약 조건 위반 시 전체 복원이 취소됩니다.`,
   )) {
     return;
   }
 
   setDbStatus("백업 복원 중", "loading");
-  const result = await supabaseRequest("/rest/v1/rpc/restore_backup", {
+  const restoreRpc = backup.schemaVersion === 3 ? "restore_full_backup" : "restore_backup";
+  const result = await supabaseRequest(`/rest/v1/rpc/${restoreRpc}`, {
     method: "POST",
     body: { p_backup: backup },
   });
@@ -1348,8 +2160,14 @@ async function restoreBackupFile(file) {
   if (!restoreResult || typeof restoreResult !== "object") {
     throw new Error("복원 결과를 확인할 수 없습니다.");
   }
-  const [catalogLoaded, projectsLoaded] = await Promise.all([loadCatalog(), loadProjects()]);
-  if (!catalogLoaded || !projectsLoaded) {
+  const [catalogLoaded, projectsLoaded, controllersLoaded, inventoryLoaded, equipmentLoaded] = await Promise.all([
+    loadCatalog(),
+    loadProjects(),
+    loadControllerModels(),
+    loadInventoryItems(),
+    loadProjectEquipment(),
+  ]);
+  if (!catalogLoaded || !projectsLoaded || !controllersLoaded || !inventoryLoaded || !equipmentLoaded) {
     setDbStatus("백업 복원은 완료했지만 목록 새로고침에 실패했습니다", "error");
     databaseHelp.textContent = "페이지를 새로고침해 복원된 데이터를 확인해 주세요.";
     return;
@@ -1364,7 +2182,7 @@ async function restoreBackupFile(file) {
     }
   }
   setDbStatus(
-    `복원 완료 · 프로젝트 ${formatNumber(restoreResult.projects ?? backup.projects.length)}개, 자재 ${formatNumber(restoreResult.materials ?? backup.materials.length)}개`,
+    `복원 완료 · 프로젝트 ${formatNumber(restoreResult.projects ?? backup.projects.length)}개, 자재 ${formatNumber(restoreResult.materials ?? backup.materials.length)}개, 컨트롤러 ${formatNumber(restoreResult.controllerModels ?? backup.controllerModels?.length ?? 0)}개, 재고 ${formatNumber(restoreResult.inventoryItems ?? backup.inventoryItems?.length ?? 0)}개`,
     "success",
   );
 }
@@ -1429,6 +2247,13 @@ function clearAuthenticatedState(message = "로그아웃했습니다") {
   loadingRoleForUser = null;
   loadedDataForUser = null;
   catalogMaterials = [];
+  controllerModels = [];
+  inventoryItems = [];
+  projectEquipment = [];
+  inventoryItems = [];
+  projectEquipment = [];
+  selectedControllerModelId = "";
+  resetTechnicalSettings();
   selectedMaterials = [];
   savedProjects = [];
   deletedProjects = [];
@@ -1487,6 +2312,8 @@ async function applyAuthSession(session) {
     currentRole = null;
     loadedDataForUser = null;
     catalogMaterials = [];
+    controllerModels = [];
+    selectedControllerModelId = "";
     savedProjects = [];
     deletedProjects = [];
     savedProjectTotal = 0;
@@ -1494,6 +2321,7 @@ async function applyAuthSession(session) {
     projectRequestSequence += 1;
     roleUserList.replaceChildren();
     selectedMaterials = [];
+    resetTechnicalSettings();
     activeProjectId = null;
     activeProjectVersion = null;
     conflictProjectId = null;
@@ -1538,12 +2366,17 @@ async function applyAuthSession(session) {
       currentRole = roles[0].role;
       sessionLabel.textContent = `${session.user.email || "계정"} · ${currentRole === "admin" ? "관리자" : "직원"} · 자동 갱신`;
       updateAuthControls(true);
-      const tasks = [loadCatalog(), loadProjects()];
+      const tasks = [
+        loadCatalog(),
+        loadProjects(),
+        loadControllerModels(),
+        loadInventoryItems(),
+      ];
       if (isAdmin()) tasks.push(loadRoleUsers());
       const results = await Promise.all(tasks);
       if (results.every(Boolean)) loadedDataForUser = userId;
     } catch (error) {
-      setDbStatus("계정 권한을 불러오지 못했습니다", "error");
+      setDbStatus("계정 데이터를 불러오지 못했습니다", "error");
       databaseHelp.textContent = error.message;
     } finally {
       loadingRoleForUser = null;
@@ -1591,6 +2424,45 @@ function initializeDatabase() {
 widthInput.addEventListener("input", updateCalculator);
 heightInput.addEventListener("input", updateCalculator);
 panelOptions.forEach((option) => option.addEventListener("change", updateCalculator));
+document.querySelectorAll(".advanced-tools-card input, .advanced-tools-card select").forEach((input) => {
+  input.addEventListener("input", () => {
+    renderAdvancedCalculations();
+    renderPackingList();
+  });
+  input.addEventListener("change", () => {
+    if (input.id === "controller-model-select") selectedControllerModelId = input.value;
+    renderAdvancedCalculations();
+    renderPackingList();
+    if (currentCalculation) {
+      updateCheckerboard(
+        currentCalculation.columns,
+        currentCalculation.rows,
+        currentCalculation.panelType === "standard" ? 0.5 : 1,
+      );
+    }
+  });
+});
+document.querySelector("#controller-model-form").addEventListener("submit", saveControllerModel);
+document.querySelector("#inventory-item-form").addEventListener("submit", saveInventoryItem);
+document.querySelectorAll("[data-equipment-action]").forEach((button) => {
+  button.addEventListener("click", () => recordEquipmentMovement(button.dataset.equipmentAction));
+});
+document.querySelector("#export-csv-button").addEventListener("click", exportProjectCsv);
+document.querySelector("#download-layout-button").addEventListener("click", downloadLayoutImage);
+document.querySelector("#close-print-preview").addEventListener("click", () => {
+  document.querySelector("#print-preview-dialog").close();
+});
+document.querySelector("#cancel-print-preview").addEventListener("click", () => {
+  document.querySelector("#print-preview-dialog").close();
+});
+document.querySelector("#confirm-print-button").addEventListener("click", () => {
+  document.querySelector("#print-preview-dialog").close();
+  window.setTimeout(() => window.print(), 100);
+});
+document.querySelector("#print-preview-dialog").addEventListener("click", (event) => {
+  const dialog = document.querySelector("#print-preview-dialog");
+  if (event.target === dialog) dialog.close();
+});
 document.querySelectorAll("#project-name, #venue, #event-date, #contact-name").forEach((input) => {
   input.addEventListener("input", updateProjectDetails);
   input.addEventListener("change", updateProjectDetails);
@@ -1672,14 +2544,7 @@ window.addEventListener("app:session-expired", (event) => {
     }
   })();
 });
-document.querySelector("#print-button").addEventListener("click", () => {
-  if (!currentCalculation) {
-    widthInput.reportValidity();
-    heightInput.reportValidity();
-    return;
-  }
-  window.print();
-});
+document.querySelector("#print-button").addEventListener("click", openPrintPreview);
 
 updateProjectDetails();
 initializeDatabase();

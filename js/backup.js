@@ -47,16 +47,24 @@
 
   function validate(backup) {
     const errors = [];
+    const supportedVersion = isRecord(backup) && [1, 2, 3].includes(backup.schemaVersion);
     if (!isRecord(backup)
       || backup.format !== "ledwallcalculator-backup"
-      || backup.schemaVersion !== 1
+      || !supportedVersion
       || !validTimestamp(backup.exportedAt)
       || !Array.isArray(backup.projects)
-      || !Array.isArray(backup.materials)) {
+      || !Array.isArray(backup.materials)
+      || (backup.schemaVersion >= 2 && !Array.isArray(backup.controllerModels))
+      || (backup.schemaVersion === 3
+        && (!Array.isArray(backup.inventoryItems) || !Array.isArray(backup.projectEquipment)))) {
       return { valid: false, errors: ["지원하지 않는 백업 형식입니다."] };
     }
 
-    if (backup.projects.length > 10000 || backup.materials.length > 10000) {
+    if (backup.projects.length > 10000
+      || backup.materials.length > 10000
+      || (backup.controllerModels?.length || 0) > 10000
+      || (backup.inventoryItems?.length || 0) > 10000
+      || (backup.projectEquipment?.length || 0) > 10000) {
       return { valid: false, errors: ["프로젝트 또는 자재가 10,000개를 초과합니다."] };
     }
 
@@ -79,6 +87,9 @@
         || project.wall_height > 100
         || !["standard", "square"].includes(project.panel_type)
         || !Array.isArray(project.materials)
+        || (backup.schemaVersion >= 2
+          && (!isRecord(project.technical_settings)
+            || Object.keys(project.technical_settings).length > 100))
         || !validTimestamp(project.created_at)
         || !validTimestamp(project.deleted_at, true)
         || !validTimestamp(project.updated_at)
@@ -122,6 +133,102 @@
       if (materialNames.has(material.name)) errors.push(`${label} 이름이 중복되었습니다.`);
       materialIds.add(material.id);
       materialNames.add(material.name);
+    });
+
+    const controllerIds = new Set();
+    const controllerNames = new Set();
+    (backup.controllerModels || []).forEach((model, index) => {
+      const label = `컨트롤러 ${index + 1}`;
+      if (!isRecord(model)
+        || !uuidPattern.test(model.id || "")
+        || !validRequiredText(model.manufacturer, 80)
+        || !validRequiredText(model.model_name, 80)
+        || !Number.isInteger(model.port_count)
+        || model.port_count < 1
+        || model.port_count > 256
+        || !Number.isSafeInteger(model.port_max_pixels)
+        || model.port_max_pixels < 1
+        || !Number.isInteger(model.port_max_width)
+        || model.port_max_width < 1
+        || !Number.isInteger(model.port_max_height)
+        || model.port_max_height < 1
+        || !Number.isSafeInteger(model.total_pixels)
+        || model.total_pixels < 1
+        || !validText(model.notes, 300, true)
+        || !validTimestamp(model.created_at)
+        || !validTimestamp(model.updated_at)) {
+        errors.push(`${label}의 사양이 올바르지 않습니다.`);
+        return;
+      }
+      const normalizedName = `${model.manufacturer} ${model.model_name}`.toLocaleLowerCase("ko");
+      if (controllerIds.has(model.id)) errors.push(`${label} ID가 중복되었습니다.`);
+      if (controllerNames.has(normalizedName)) errors.push(`${label} 제조사/모델명이 중복되었습니다.`);
+      controllerIds.add(model.id);
+      controllerNames.add(normalizedName);
+    });
+
+    const inventoryIds = new Set();
+    (backup.inventoryItems || []).forEach((item, index) => {
+      const label = `재고 ${index + 1}`;
+      if (!isRecord(item)
+        || !uuidPattern.test(item.id || "")
+        || !validRequiredText(item.name, 80)
+        || !validText(item.model, 80, true)
+        || !validText(item.specification, 160, true)
+        || typeof item.quantity !== "number"
+        || !Number.isFinite(item.quantity)
+        || item.quantity < 0
+        || item.quantity > 1000000000
+        || Math.round(item.quantity * 1000) !== item.quantity * 1000
+        || !validRequiredText(item.unit, 20)
+        || !validText(item.location, 100, true)
+        || !validText(item.notes, 300, true)
+        || !validTimestamp(item.created_at)
+        || !validTimestamp(item.updated_at)) {
+        errors.push(`${label}의 정보가 올바르지 않습니다.`);
+        return;
+      }
+      if (inventoryIds.has(item.id)) errors.push(`${label} ID가 중복되었습니다.`);
+      inventoryIds.add(item.id);
+    });
+
+    const equipmentIds = new Set();
+    (backup.projectEquipment || []).forEach((equipment, index) => {
+      const label = `프로젝트 장비 ${index + 1}`;
+      const quantities = [
+        equipment?.reserved_quantity,
+        equipment?.checked_out_quantity,
+        equipment?.returned_quantity,
+        equipment?.damaged_quantity,
+        equipment?.lost_quantity,
+      ];
+      const quantityValuesValid = quantities.every((value) => (
+        typeof value === "number"
+        && Number.isFinite(value)
+        && value >= 0
+        && Math.round(value * 1000) === value * 1000
+      ));
+      if (!isRecord(equipment)
+        || !uuidPattern.test(equipment.id || "")
+        || !uuidPattern.test(equipment.project_id || "")
+        || !uuidPattern.test(equipment.inventory_item_id || "")
+        || !projectIds.has(equipment.project_id)
+        || !inventoryIds.has(equipment.inventory_item_id)
+        || !quantityValuesValid
+        || equipment.returned_quantity + equipment.damaged_quantity + equipment.lost_quantity
+          > equipment.checked_out_quantity
+        || equipment.checked_out_quantity > equipment.reserved_quantity
+        || !validText(equipment.checkout_by, 80, true)
+        || !validTimestamp(equipment.checkout_at, true)
+        || !validDate(equipment.due_at)
+        || !validText(equipment.notes, 300, true)
+        || !validTimestamp(equipment.created_at)
+        || !validTimestamp(equipment.updated_at)) {
+        errors.push(`${label}의 정보가 올바르지 않습니다.`);
+        return;
+      }
+      if (equipmentIds.has(equipment.id)) errors.push(`${label} ID가 중복되었습니다.`);
+      equipmentIds.add(equipment.id);
     });
 
     return { valid: errors.length === 0, errors };
