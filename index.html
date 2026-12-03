@@ -106,6 +106,22 @@
             <input id="contact-name" type="text" maxlength="40" placeholder="현장 담당자" />
           </label>
         </div>
+        <div class="project-toolbar">
+          <label class="text-field saved-project-field">
+            <span>저장된 프로젝트</span>
+            <select id="saved-project-select" disabled>
+              <option value="">프로젝트 목록을 불러오는 중입니다</option>
+            </select>
+          </label>
+          <div class="project-actions">
+            <button class="button button-secondary" id="new-project-button" type="button" disabled>새 프로젝트</button>
+            <button class="button button-secondary" id="load-project-button" type="button" disabled>불러오기</button>
+            <button class="button button-primary" id="save-project-button" type="button" disabled>저장</button>
+            <button class="button button-secondary" id="duplicate-project-button" type="button" disabled>복사</button>
+            <button class="button button-danger" id="delete-project-button" type="button" disabled>삭제</button>
+          </div>
+          <span class="project-status" id="project-status" role="status">프로젝트 DB 연결 대기 중</span>
+        </div>
       </section>
 
       <div class="workspace screen-only">

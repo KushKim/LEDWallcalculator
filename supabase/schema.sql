@@ -31,6 +31,50 @@ create policy "Authenticated users can edit materials"
 grant select, insert, update on public.materials to authenticated;
 revoke all on public.materials from anon;
 
+create table if not exists public.projects (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(trim(name)) between 1 and 80),
+  venue text check (venue is null or char_length(venue) <= 80),
+  event_date date,
+  contact_name text check (contact_name is null or char_length(contact_name) <= 40),
+  wall_width numeric not null check (wall_width between 0.1 and 100),
+  wall_height numeric not null check (wall_height between 0.1 and 100),
+  panel_type text not null default 'standard' check (panel_type in ('standard', 'square')),
+  materials jsonb not null default '[]'::jsonb check (jsonb_typeof(materials) = 'array'),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.projects enable row level security;
+
+drop policy if exists "Authenticated users can read shared projects" on public.projects;
+create policy "Authenticated users can read shared projects"
+  on public.projects for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Authenticated users can add shared projects" on public.projects;
+create policy "Authenticated users can add shared projects"
+  on public.projects for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "Authenticated users can edit shared projects" on public.projects;
+create policy "Authenticated users can edit shared projects"
+  on public.projects for update
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "Authenticated users can delete shared projects" on public.projects;
+create policy "Authenticated users can delete shared projects"
+  on public.projects for delete
+  to authenticated
+  using (true);
+
+grant select, insert, update, delete on public.projects to authenticated;
+revoke all on public.projects from anon;
+
 insert into public.materials (name, category, unit, notes)
 values
   ('HDMI 케이블', '영상', '개', '길이와 지원 해상도 확인'),

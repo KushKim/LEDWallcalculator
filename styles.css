@@ -442,6 +442,63 @@ p {
   margin-top: 19px;
 }
 
+.project-toolbar {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+  margin-top: 15px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0f5;
+}
+
+.saved-project-field {
+  max-width: 360px;
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.project-actions .button {
+  min-height: 36px;
+  padding: 0 11px;
+  font-size: 9px;
+}
+
+.button-danger {
+  border-color: #f0dfe1;
+  background: #fff;
+  color: #b94c59;
+}
+
+.button-danger:not(:disabled):hover {
+  border-color: #e6c4c8;
+  background: #fff8f8;
+}
+
+.project-status {
+  grid-column: 1 / -1;
+  min-height: 13px;
+  color: #8d98aa;
+  font-size: 9px;
+}
+
+.project-status[data-state="success"] {
+  color: #348663;
+}
+
+.project-status[data-state="error"] {
+  color: #bd4d59;
+}
+
+.project-status[data-state="loading"] {
+  color: #5368bc;
+}
+
 .text-field {
   display: grid;
   min-width: 0;
@@ -1189,6 +1246,18 @@ p {
     grid-template-columns: 1fr 1fr;
   }
 
+  .project-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .saved-project-field {
+    max-width: none;
+  }
+
+  .project-actions {
+    justify-content: flex-start;
+  }
+
   .material-columns {
     grid-template-columns: 1fr;
   }
@@ -1252,6 +1321,15 @@ p {
 
   .job-fields {
     gap: 9px;
+  }
+
+  .project-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .project-actions .button {
+    width: 100%;
   }
 
   .section-heading p {

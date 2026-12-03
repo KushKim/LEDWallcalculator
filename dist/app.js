@@ -15,6 +15,16 @@ const dbStatus = document.querySelector("#db-status");
 const databaseHelp = document.querySelector("#database-help");
 const accessScreen = document.querySelector("#access-screen");
 const appContent = document.querySelector("#app-content");
+const savedProjectSelect = document.querySelector("#saved-project-select");
+const projectStatus = document.querySelector("#project-status");
+const projectControls = [
+  "#saved-project-select",
+  "#new-project-button",
+  "#load-project-button",
+  "#save-project-button",
+  "#duplicate-project-button",
+  "#delete-project-button",
+].map((selector) => document.querySelector(selector));
 
 const BOX_CAPACITY = 10;
 const MAX_DIMENSION = 100;
@@ -25,6 +35,8 @@ let accessToken = null;
 let catalogMaterials = [];
 let selectedMaterials = [];
 let editingMaterialId = null;
+let savedProjects = [];
+let activeProjectId = null;
 
 function formatNumber(value) {
   return value.toLocaleString("ko-KR");
@@ -37,6 +49,11 @@ function formatMeters(value) {
 function setDbStatus(message, state = "neutral") {
   dbStatus.textContent = message;
   dbStatus.dataset.state = state;
+}
+
+function setProjectStatus(message, state = "neutral") {
+  projectStatus.textContent = message;
+  projectStatus.dataset.state = state;
 }
 
 function isSupabaseConfigured() {
@@ -167,6 +184,245 @@ function updateProjectDetails() {
   document.querySelector("#print-event-date").textContent = eventDate
     ? new Intl.DateTimeFormat("ko-KR", { dateStyle: "long" }).format(new Date(`${eventDate}T00:00:00`))
     : "미정";
+}
+
+function updateProjectControls() {
+  const isAuthenticated = accessToken !== null;
+  const hasSelection = savedProjects.some((project) => project.id === savedProjectSelect.value);
+  projectControls.forEach((control) => {
+    control.disabled = !isAuthenticated;
+  });
+  savedProjectSelect.disabled = !isAuthenticated || savedProjects.length === 0;
+  document.querySelector("#load-project-button").disabled = !isAuthenticated || !hasSelection;
+  document.querySelector("#duplicate-project-button").disabled = !isAuthenticated || !hasSelection;
+  document.querySelector("#delete-project-button").disabled = !isAuthenticated || !hasSelection;
+}
+
+function renderProjectList(selectedId = activeProjectId) {
+  savedProjectSelect.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = savedProjects.length ? "프로젝트를 선택하세요" : "저장된 프로젝트가 없습니다";
+  savedProjectSelect.append(placeholder);
+
+  savedProjects.forEach((project) => {
+    const option = document.createElement("option");
+    option.value = project.id;
+    option.textContent = project.event_date
+      ? `${project.name} · ${project.event_date}`
+      : project.name;
+    savedProjectSelect.append(option);
+  });
+  if (savedProjects.some((project) => project.id === selectedId)) {
+    savedProjectSelect.value = selectedId;
+  }
+  updateProjectControls();
+}
+
+function setProjectForm(project) {
+  document.querySelector("#project-name").value = project.name ?? "";
+  document.querySelector("#venue").value = project.venue ?? "";
+  document.querySelector("#event-date").value = project.event_date ?? "";
+  document.querySelector("#contact-name").value = project.contact_name ?? "";
+  widthInput.value = String(project.wall_width);
+  heightInput.value = String(project.wall_height);
+  const panelType = project.panel_type === "square" ? "square" : "standard";
+  panelOptions.forEach((option) => {
+    option.checked = option.value === panelType;
+    option.closest(".panel-option").classList.toggle("selected", option.checked);
+  });
+
+  selectedMaterials = (Array.isArray(project.materials) ? project.materials : [])
+    .filter((item) => item && typeof item.name === "string" && Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0)
+    .map((item) => ({
+      material: {
+        id: item.id ?? null,
+        name: item.name,
+        category: item.category || "기타",
+        unit: item.unit || "개",
+        notes: item.notes || null,
+      },
+      quantity: Number(item.quantity),
+    }));
+
+  updateProjectDetails();
+  renderSelectedMaterials();
+  updateCalculator();
+}
+
+function getProjectPayload() {
+  const nameInput = document.querySelector("#project-name");
+  const name = nameInput.value.trim();
+  nameInput.setCustomValidity(name ? "" : "프로젝트명을 입력해 주세요.");
+  if (!name) {
+    nameInput.reportValidity();
+    return null;
+  }
+  if (!currentCalculation) {
+    widthInput.reportValidity();
+    heightInput.reportValidity();
+    return null;
+  }
+
+  return {
+    name,
+    venue: document.querySelector("#venue").value.trim() || null,
+    event_date: document.querySelector("#event-date").value || null,
+    contact_name: document.querySelector("#contact-name").value.trim() || null,
+    wall_width: currentCalculation.wallWidth,
+    wall_height: currentCalculation.wallHeight,
+    panel_type: currentCalculation.panelType,
+    materials: selectedMaterials.map(({ material, quantity }) => ({
+      id: material.id,
+      name: material.name,
+      category: material.category,
+      unit: material.unit,
+      notes: material.notes,
+      quantity,
+    })),
+  };
+}
+
+async function loadProjects() {
+  setProjectStatus("프로젝트 목록 불러오는 중", "loading");
+  try {
+    const records = await supabaseRequest(
+      "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,updated_at&order=updated_at.desc",
+    );
+    if (!Array.isArray(records)) {
+      throw new Error("DB에서 프로젝트 목록 형식이 올바르지 않습니다.");
+    }
+    savedProjects = records;
+    renderProjectList();
+    setProjectStatus(`${formatNumber(savedProjects.length)}개 프로젝트 · 팀 공유`, "success");
+  } catch (error) {
+    setProjectStatus("프로젝트 목록을 불러오지 못했습니다", "error");
+    setDbStatus(error.message, "error");
+  }
+}
+
+async function saveProject({ duplicate = false } = {}) {
+  if (!accessToken) {
+    setProjectStatus("프로젝트 저장에는 로그인이 필요합니다", "error");
+    return;
+  }
+
+  const sourceId = savedProjectSelect.value;
+  const shouldUpdate = !duplicate && activeProjectId !== null && sourceId === activeProjectId;
+  const source = savedProjects.find((project) => project.id === sourceId)
+    ?? savedProjects.find((project) => project.id === activeProjectId);
+  const payload = duplicate && source
+    ? {
+      name: source.name,
+      venue: source.venue,
+      event_date: source.event_date,
+      contact_name: source.contact_name,
+      wall_width: Number(source.wall_width),
+      wall_height: Number(source.wall_height),
+      panel_type: source.panel_type,
+      materials: Array.isArray(source.materials) ? source.materials : [],
+    }
+    : getProjectPayload();
+  if (!payload) return;
+
+  if (duplicate && source) {
+    payload.name = `${source.name} (복사본)`.slice(0, 80);
+  }
+
+  const saveButton = document.querySelector(duplicate ? "#duplicate-project-button" : "#save-project-button");
+  saveButton.disabled = true;
+  setProjectStatus(duplicate ? "프로젝트 복사 중" : "프로젝트 저장 중", "loading");
+
+  try {
+    const path = shouldUpdate
+      ? `/rest/v1/projects?id=eq.${encodeURIComponent(activeProjectId)}&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,updated_at`
+      : "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,updated_at";
+    const saved = await supabaseRequest(path, {
+      method: shouldUpdate ? "PATCH" : "POST",
+      body: shouldUpdate ? { ...payload, updated_at: new Date().toISOString() } : payload,
+    });
+    if (!Array.isArray(saved) || saved.length !== 1) {
+      throw new Error("저장된 프로젝트를 확인할 수 없습니다.");
+    }
+
+    const project = saved[0];
+    if (shouldUpdate) {
+      savedProjects = savedProjects.map((item) => item.id === project.id ? project : item);
+    } else {
+      savedProjects.push(project);
+    }
+    savedProjects.sort((left, right) => String(right.updated_at).localeCompare(String(left.updated_at)));
+    activeProjectId = project.id;
+    setProjectForm(project);
+    renderProjectList(project.id);
+    setProjectStatus(duplicate ? "프로젝트를 복사했습니다" : "프로젝트를 저장했습니다", "success");
+  } catch (error) {
+    setProjectStatus(duplicate ? "프로젝트를 복사하지 못했습니다" : "프로젝트를 저장하지 못했습니다", "error");
+    setDbStatus(error.message, "error");
+  } finally {
+    saveButton.disabled = false;
+    updateProjectControls();
+  }
+}
+
+function startNewProject() {
+  activeProjectId = null;
+  savedProjectSelect.value = "";
+  document.querySelector("#project-name").value = "";
+  document.querySelector("#venue").value = "";
+  document.querySelector("#event-date").value = "";
+  document.querySelector("#contact-name").value = "";
+  widthInput.value = "4";
+  heightInput.value = "3";
+  panelOptions.forEach((option) => {
+    option.checked = option.value === "standard";
+    option.closest(".panel-option").classList.toggle("selected", option.checked);
+  });
+  selectedMaterials = [];
+  updateProjectDetails();
+  renderSelectedMaterials();
+  updateCalculator();
+  updateProjectControls();
+  setProjectStatus("새 프로젝트 작성 중", "neutral");
+}
+
+function loadSelectedProject() {
+  const project = savedProjects.find((item) => item.id === savedProjectSelect.value);
+  if (!project) {
+    setProjectStatus("불러올 프로젝트를 선택하세요", "error");
+    return;
+  }
+  activeProjectId = project.id;
+  setProjectForm(project);
+  renderProjectList(project.id);
+  setProjectStatus(`“${project.name}” 프로젝트를 불러왔습니다`, "success");
+}
+
+async function deleteSelectedProject() {
+  const project = savedProjects.find((item) => item.id === savedProjectSelect.value);
+  if (!project) {
+    setProjectStatus("삭제할 프로젝트를 선택하세요", "error");
+    return;
+  }
+  if (!window.confirm(`“${project.name}” 프로젝트를 삭제할까요? 삭제 후에는 복구할 수 없습니다.`)) {
+    return;
+  }
+
+  const deleteButton = document.querySelector("#delete-project-button");
+  deleteButton.disabled = true;
+  setProjectStatus("프로젝트 삭제 중", "loading");
+  try {
+    await supabaseRequest(`/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}`, { method: "DELETE" });
+    savedProjects = savedProjects.filter((item) => item.id !== project.id);
+    if (activeProjectId === project.id) startNewProject();
+    renderProjectList(activeProjectId);
+    setProjectStatus("프로젝트를 삭제했습니다", "success");
+  } catch (error) {
+    setProjectStatus("프로젝트를 삭제하지 못했습니다", "error");
+    setDbStatus(error.message, "error");
+  } finally {
+    updateProjectControls();
+  }
 }
 
 function updateCalculator() {
@@ -421,6 +677,7 @@ function updateAuthControls(isAuthenticated) {
   logoutButton.hidden = !isAuthenticated;
   catalogSubmitButton.disabled = !isAuthenticated;
   renderMaterialSelection();
+  updateProjectControls();
 }
 
 async function loadCatalog() {
@@ -467,6 +724,7 @@ async function handleLogin(event) {
     accessScreen.hidden = true;
     appContent.hidden = false;
     await loadCatalog();
+    await loadProjects();
   } catch (error) {
     accessToken = null;
     appContent.hidden = true;
@@ -566,11 +824,14 @@ function handleLogout() {
   accessToken = null;
   catalogMaterials = [];
   selectedMaterials = [];
+  savedProjects = [];
+  activeProjectId = null;
   resetCatalogForm();
   appContent.hidden = true;
   accessScreen.hidden = false;
   renderMaterialSelection();
   renderCatalogMaterials();
+  renderProjectList(null);
   renderSelectedMaterials();
   renderPackingList();
   updateAuthControls(false);
@@ -606,6 +867,12 @@ logoutButton.addEventListener("click", handleLogout);
 catalogForm.addEventListener("submit", handleCatalogSubmit);
 catalogCancelButton.addEventListener("click", resetCatalogForm);
 addMaterialButton.addEventListener("click", addSelectedMaterial);
+savedProjectSelect.addEventListener("change", updateProjectControls);
+document.querySelector("#new-project-button").addEventListener("click", startNewProject);
+document.querySelector("#load-project-button").addEventListener("click", loadSelectedProject);
+document.querySelector("#save-project-button").addEventListener("click", () => saveProject());
+document.querySelector("#duplicate-project-button").addEventListener("click", () => saveProject({ duplicate: true }));
+document.querySelector("#delete-project-button").addEventListener("click", deleteSelectedProject);
 document.querySelector("#print-button").addEventListener("click", () => {
   if (!currentCalculation) {
     widthInput.reportValidity();
