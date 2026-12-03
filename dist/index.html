@@ -14,12 +14,59 @@
   </head>
   <body>
     <main class="page-shell">
+      <section class="access-screen" id="access-screen" aria-labelledby="access-title">
+        <div class="access-topbar">
+          <a class="brand" href="#" aria-label="월메이트 홈">
+            <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>WALL<span class="brand-light">MATE</span></span>
+          </a>
+          <span class="secure-label"><span aria-hidden="true">●</span> CREW ACCESS</span>
+        </div>
+
+        <div class="access-layout">
+          <div class="access-welcome">
+            <p class="eyebrow">LED WALL · PREPARATION TOOL</p>
+            <h1 id="access-title">현장 준비를 시작하기 전에<br /><span>계정에 로그인해 주세요.</span></h1>
+            <p>인증된 작업자만 자재 목록과 물품준비서에 접근할 수 있습니다.</p>
+            <div class="access-benefits">
+              <span><i aria-hidden="true">✓</i> 저장된 부자재 목록 사용</span>
+              <span><i aria-hidden="true">✓</i> LED 월 수량과 케이블 자동 계산</span>
+              <span><i aria-hidden="true">✓</i> A4 물품준비서 작성 및 인쇄</span>
+            </div>
+          </div>
+
+          <div class="access-card">
+            <div class="access-lock" aria-hidden="true">▣</div>
+            <h2>작업자 로그인</h2>
+            <p>Supabase에 등록된 계정으로 로그인하세요.</p>
+            <form id="login-form" class="access-login-form">
+              <label class="text-field" for="login-email">
+                <span>이메일</span>
+                <input id="login-email" type="email" placeholder="name@example.com" autocomplete="username" required disabled />
+              </label>
+              <label class="text-field" for="login-password">
+                <span>비밀번호</span>
+                <input id="login-password" type="password" placeholder="비밀번호 입력" autocomplete="current-password" required disabled />
+              </label>
+              <button class="button button-primary access-submit" id="login-button" type="submit" disabled>로그인하고 시작하기</button>
+            </form>
+            <p class="access-message" id="database-help" role="status">Supabase 프로젝트와 접속 설정이 필요합니다.</p>
+          </div>
+        </div>
+
+        <footer class="access-footer">WALLMATE <span>·</span> LED WALL CREW WORKSPACE</footer>
+      </section>
+
+      <div id="app-content" hidden>
       <header class="topbar screen-only">
         <a class="brand" href="#" aria-label="월메이트 홈">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span>WALL<span class="brand-light">MATE</span></span>
         </a>
-        <span class="topbar-note"><span class="status-dot"></span> LED WALL · 현장 준비</span>
+        <div class="app-topbar-actions">
+          <span class="topbar-note"><span class="status-dot"></span> LED WALL · 현장 준비</span>
+          <button class="button button-secondary logout-button" id="logout-button" type="button" hidden>로그아웃</button>
+        </div>
       </header>
 
       <section class="intro screen-only" aria-labelledby="page-title">
@@ -242,20 +289,6 @@
           </section>
         </div>
 
-        <section class="database-access" aria-labelledby="database-access-title">
-          <div class="database-access-copy">
-            <strong id="database-access-title">자재 DB 접속</strong>
-            <span id="database-help">Supabase 프로젝트와 접속 설정이 필요합니다.</span>
-          </div>
-          <form id="login-form" class="login-form">
-            <label class="sr-only" for="login-email">이메일</label>
-            <input id="login-email" type="email" placeholder="Supabase 계정 이메일" autocomplete="username" required disabled />
-            <label class="sr-only" for="login-password">비밀번호</label>
-            <input id="login-password" type="password" placeholder="비밀번호" autocomplete="current-password" required disabled />
-            <button class="button button-dark" id="login-button" type="submit" disabled>로그인</button>
-            <button class="button button-secondary logout-button" id="logout-button" type="button" hidden>로그아웃</button>
-          </form>
-        </section>
       </section>
 
       <section class="print-sheet" id="print-sheet" aria-labelledby="print-title">
@@ -333,6 +366,7 @@
         <span class="footer-mark" aria-hidden="true">✳</span>
         <span>준비서를 인쇄할 때는 용지 크기 A4, 배율 100%를 권장합니다.</span>
       </footer>
+      </div>
     </main>
   </body>
 </html>

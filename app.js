@@ -12,6 +12,8 @@ const loginForm = document.querySelector("#login-form");
 const logoutButton = document.querySelector("#logout-button");
 const dbStatus = document.querySelector("#db-status");
 const databaseHelp = document.querySelector("#database-help");
+const accessScreen = document.querySelector("#access-screen");
+const appContent = document.querySelector("#app-content");
 
 const BOX_CAPACITY = 10;
 const MAX_DIMENSION = 100;
@@ -391,6 +393,7 @@ async function handleLogin(event) {
 
   loginButton.disabled = true;
   setDbStatus("로그인 중", "loading");
+  databaseHelp.textContent = "Supabase 계정을 확인하고 있습니다...";
   try {
     const response = await supabaseRequest("/auth/v1/token?grant_type=password", {
       method: "POST",
@@ -403,9 +406,13 @@ async function handleLogin(event) {
     accessToken = response.access_token;
     document.querySelector("#login-password").value = "";
     updateAuthControls(true);
+    accessScreen.hidden = true;
+    appContent.hidden = false;
     await loadCatalog();
   } catch (error) {
     accessToken = null;
+    appContent.hidden = true;
+    accessScreen.hidden = false;
     updateAuthControls(false);
     setDbStatus("로그인하지 못했습니다", "error");
     databaseHelp.textContent = error.message;
@@ -486,15 +493,19 @@ function handleLogout() {
   accessToken = null;
   catalogMaterials = [];
   selectedMaterials = [];
+  appContent.hidden = true;
+  accessScreen.hidden = false;
   renderMaterialSelection();
   renderSelectedMaterials();
   renderPackingList();
   updateAuthControls(false);
   setDbStatus("로그아웃했습니다", "neutral");
-  databaseHelp.textContent = "자재를 불러오거나 저장하려면 Supabase 계정으로 로그인하세요.";
+  databaseHelp.textContent = "Supabase 계정으로 로그인해 준비서 작성을 시작하세요.";
 }
 
 function initializeDatabase() {
+  appContent.hidden = true;
+  accessScreen.hidden = false;
   if (!isSupabaseConfigured()) {
     setDbStatus("Supabase 설정 필요", "error");
     databaseHelp.textContent = "supabase-config.js에 프로젝트 URL과 공개 anon key를 설정한 뒤 페이지를 다시 배포하세요.";
@@ -504,7 +515,7 @@ function initializeDatabase() {
   }
 
   setDbStatus("Supabase 연결 준비됨", "neutral");
-  databaseHelp.textContent = "자재 목록을 사용하려면 Supabase 대시보드에서 생성한 계정으로 로그인하세요.";
+  databaseHelp.textContent = "Supabase 대시보드에서 생성한 계정으로 로그인하세요.";
   updateAuthControls(false);
 }
 
