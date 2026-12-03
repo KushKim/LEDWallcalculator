@@ -418,10 +418,17 @@ function renderAdvancedCalculations() {
   const wiringCounts = getWiringCounts();
   const leadCount = Number(document.querySelector("#controller-lead-count").value);
   const infeedCount = Number(document.querySelector("#power-infeed-count").value);
-  const validCounts = [leadCount, infeedCount].every((count) => Number.isInteger(count) && count >= 0);
+  const infeedInput = document.querySelector("#power-infeed-count");
+  const tooManyInfeeds = currentCalculation && infeedInput.value !== ""
+    && infeedCount > currentCalculation.panelCount;
+  infeedInput.setCustomValidity(tooManyInfeeds ? "전원 인입선은 패널당 최대 1개이므로 전체 패널 수를 넘을 수 없습니다." : "");
+  const validCounts = [leadCount, infeedCount].every((count) => Number.isInteger(count) && count >= 0)
+    && !tooManyInfeeds;
   wiringResults.textContent = wiringCounts && validCounts
     ? `이더콘 점퍼 ${formatNumber(wiringCounts.data.totalCount)}개 (${formatNumber(wiringCounts.data.baseCount)} + 예비 ${formatNumber(wiringCounts.data.spareCount)}) · 파워콘 점퍼 ${formatNumber(wiringCounts.power.totalCount)}개 (${formatNumber(wiringCounts.power.baseCount)} + 예비 ${formatNumber(wiringCounts.power.spareCount)})\n컨트롤러 연결 장선 ${formatNumber(leadCount)}개 · 전원 인입선 ${formatNumber(infeedCount)}개`
-    : "배선 수량과 예비율은 0 이상의 정수, 예비율은 0~100%로 입력해 주세요.";
+    : tooManyInfeeds
+      ? `전원 인입선은 패널당 최대 1개입니다. ${formatNumber(currentCalculation.panelCount)}개 이하로 입력해 주세요.`
+      : "배선 수량과 예비율은 0 이상의 정수, 예비율은 0~100%로 입력해 주세요.";
 }
 
 function getWiringCounts() {
@@ -1586,6 +1593,7 @@ function updateCalculator() {
     return;
   }
   currentCalculation = { wallWidth, wallHeight, ...wall };
+  document.querySelector("#power-infeed-count").max = String(currentCalculation.panelCount);
   const {
     columns,
     rows,

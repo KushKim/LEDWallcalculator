@@ -73,13 +73,15 @@
 
   function distributeFeedCount(order, feedCount) {
     if (!Array.isArray(order) || order.length === 0
-      || !Number.isSafeInteger(feedCount) || feedCount < 0) {
+      || !Number.isSafeInteger(feedCount) || feedCount < 0 || feedCount > order.length) {
       return null;
     }
-    return order.map((_, index) => (
-      Math.round((index + 1) * feedCount / order.length)
-      - Math.round(index * feedCount / order.length)
-    ));
+    const counts = Array(order.length).fill(0);
+    for (let index = 0; index < feedCount; index += 1) {
+      const panelIndex = Math.floor(((index + 0.5) * order.length) / feedCount);
+      counts[panelIndex] = 1;
+    }
+    return counts;
   }
 
   function createElement(name, attributes = {}, text = "") {
@@ -122,19 +124,61 @@
       return;
     }
 
+    const feedCounts = distributeFeedCount(connections.order, feedCount);
+    const invalidFeedCount = feedCounts === null;
+    const hasDiagramNote = method === "custom" || invalidFeedCount;
     const width = MARGIN_X * 2 + columns * CELL_WIDTH;
-    const height = MARGIN_Y * 2 + rows * CELL_HEIGHT;
+    const height = MARGIN_Y * 2 + rows * CELL_HEIGHT + (hasDiagramNote ? 18 : 0);
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
 
     const title = createElement("title", {}, label);
-    const description = "파란색 실선과 화살표는 데이터 연결 방향, 주황색 점선은 전원 점퍼, 주황색 원과 선은 입력 수량에 따라 균등 배치한 전원 인입 예시입니다.";
+    const description = "파란색 실선과 화살표는 데이터 연결 방향, 주황색 점선은 전원 점퍼, 주황색 수직선과 위쪽 화살표는 전원 인입에서 상단 행으로 올라가는 경로 예시입니다. 패널당 전원 인입은 최대 하나입니다.";
     svg.append(title, createElement("desc", {}, description));
 
     const xFor = (column) => MARGIN_X + column * CELL_WIDTH + CELL_WIDTH / 2;
     const yFor = (row) => MARGIN_Y + row * CELL_HEIGHT + CELL_HEIGHT / 2;
+    if (feedCounts) {
+      feedCounts.forEach((feedsAtPanel, panelIndex) => {
+        if (feedsAtPanel === 0) return;
+        const panel = connections.order[panelIndex];
+        const x = xFor(panel.column);
+        const feedRowY = yFor(panel.row);
+        if (panel.row > 0) {
+          svg.append(createElement("line", {
+            x1: x,
+            y1: yFor(0),
+            x2: x,
+            y2: feedRowY + PANEL_HEIGHT / 2,
+            class: "diagram-power-riser",
+          }));
+          for (let row = 0; row < panel.row; row += 1) {
+            const arrowY = (yFor(row) + yFor(row + 1)) / 2;
+            svg.append(createElement("path", {
+              d: `M ${x} ${arrowY - 4} L ${x - 3} ${arrowY + 2} L ${x + 3} ${arrowY + 2} Z`,
+              class: "diagram-riser-arrow",
+            }));
+          }
+        }
+        const panelBottom = feedRowY + PANEL_HEIGHT / 2;
+        svg.append(createElement("line", {
+          x1: x,
+          y1: panelBottom,
+          x2: x,
+          y2: panelBottom + 9,
+          class: "diagram-feed-line",
+        }));
+        svg.append(createElement("circle", {
+          cx: x,
+          cy: panelBottom + 12,
+          r: 2.5,
+          class: "diagram-feed-marker",
+        }));
+      });
+    }
+
     function appendEdge({ from, to }, kind) {
       let x1 = xFor(from.column);
       let y1 = yFor(from.row);
@@ -179,41 +223,6 @@
       appendEdge(edge, "data");
     });
 
-    const feedCounts = distributeFeedCount(connections.order, feedCount);
-    if (feedCounts) {
-      feedCounts.forEach((feedsAtPanel, panelIndex) => {
-        if (feedsAtPanel < 1) return;
-        const panel = connections.order[panelIndex];
-        const centerX = xFor(panel.column);
-        const panelTop = yFor(panel.row) - PANEL_HEIGHT / 2;
-        const visibleFeeds = Math.min(feedsAtPanel, 4);
-        const spacing = 6;
-        for (let feed = 0; feed < visibleFeeds; feed += 1) {
-          const x = centerX + (feed - (visibleFeeds - 1) / 2) * spacing;
-          svg.append(createElement("line", {
-            x1: x,
-            y1: panelTop - 9,
-            x2: x,
-            y2: panelTop,
-            class: "diagram-feed-line",
-          }));
-          svg.append(createElement("circle", {
-            cx: x,
-            cy: panelTop - 12,
-            r: 2.5,
-            class: "diagram-feed-marker",
-          }));
-        }
-        if (feedsAtPanel > visibleFeeds) {
-          svg.append(createElement("text", {
-            x: centerX + 14,
-            y: panelTop - 9,
-            class: "diagram-feed-count",
-          }, `×${feedsAtPanel}`));
-        }
-      });
-    }
-
     const panelIndexes = new Map(connections.order.map((panel, index) => [`${panel.column},${panel.row}`, index + 1]));
     const panelGroup = createElement("g", { class: "diagram-panels" });
     connections.order.forEach(({ column, row }) => {
@@ -240,10 +249,18 @@
     if (method === "custom") {
       svg.append(createElement("text", {
         x: width / 2,
-        y: height - 4,
+        y: height - (invalidFeedCount ? 20 : 4),
         "text-anchor": "middle",
         class: "diagram-message",
       }, "사용자 지정 방식은 연결 위치 정보가 없어 패널 간 경로를 표시하지 않습니다."));
+    }
+    if (invalidFeedCount) {
+      svg.append(createElement("text", {
+        x: width / 2,
+        y: height - 4,
+        "text-anchor": "middle",
+        class: "diagram-message diagram-message-error",
+      }, `전원 인입선은 패널 수(${connections.order.length}) 이하여야 하며 패널당 최대 1개입니다.`));
     }
   }
 

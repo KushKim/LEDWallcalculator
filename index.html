@@ -236,7 +236,7 @@
             <section class="panel-connection-diagrams" aria-labelledby="connection-diagrams-title">
               <div>
                 <h3 id="connection-diagrams-title">패널 연결도</h3>
-                <p>선택한 배선 방식에 따른 점퍼 연결 예시입니다. 전원 인입 위치는 참고용으로 표시합니다.</p>
+                <p>데이터·전원 배선과 전원 인입에서 상단 행으로 올라가는 경로를 한 그림에 표시합니다.</p>
               </div>
               <div class="connection-diagram-grid">
                 <figure class="connection-diagram">
@@ -249,7 +249,7 @@
                   </div>
                 </figure>
               </div>
-              <p class="safety-notice">인입선은 입력한 총 수량을 패널 경로에 균등 배치한 예시입니다. 패널당 2개를 연결한다면 패널 수 × 2로 입력하세요. 연결도는 개략도이며 실제 배선 설계를 대체하지 않습니다.</p>
+              <p class="safety-notice">전원 인입선은 패널마다 최대 1개입니다. 입력 수량은 연결도를 위한 균등 배치 예시이며, 수직 경로는 인입에서 위쪽 행으로 연결되는 흐름을 나타냅니다. 실제 배선 설계를 대체하지 않습니다.</p>
             </section>
           </div>
         </section>
@@ -354,7 +354,7 @@
               <label class="text-field"><span>패널 연결 방식</span><select id="wiring-method"><option value="horizontal">가로 방향</option><option value="vertical">세로 방향</option><option value="zigzag">지그재그</option><option value="custom">사용자 지정</option></select></label>
               <label class="text-field"><span>사용자 지정 연결 수</span><input id="wiring-custom-count" type="number" min="0" max="1000000" step="1" value="0" /></label>
               <label class="text-field"><span>컨트롤러 연결 장선</span><input id="controller-lead-count" type="number" min="0" max="1000000" step="1" /></label>
-              <label class="text-field"><span>전원 인입선 <small>총 수량 · 패널당 2개면 패널 수 × 2</small></span><input id="power-infeed-count" type="number" min="0" max="1000000" step="1" /></label>
+              <label class="text-field"><span>전원 인입선 <small>총 수량 · 패널당 최대 1개</small></span><input id="power-infeed-count" type="number" min="0" max="1000000" step="1" /></label>
               <label class="text-field"><span>데이터 예비율 (%)</span><input id="data-spare-percent" type="number" min="0" max="100" step="1" value="0" /></label>
               <label class="text-field"><span>전원 예비율 (%)</span><input id="power-spare-percent" type="number" min="0" max="100" step="1" value="0" /></label>
               <label class="text-field"><span>신호 시작 위치</span><select id="signal-start"><option value="top-left">왼쪽 위</option><option value="top-right">오른쪽 위</option><option value="bottom-left">왼쪽 아래</option><option value="bottom-right">오른쪽 아래</option></select></label>

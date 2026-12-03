@@ -968,6 +968,15 @@ p {
   stroke-dasharray: 4 2;
 }
 
+.diagram-power-riser {
+  stroke: #d66b19;
+  stroke-width: 2;
+}
+
+.diagram-riser-arrow {
+  fill: #d66b19;
+}
+
 .diagram-arrow-data {
   fill: #3974d8;
 }
@@ -1007,6 +1016,11 @@ p {
   fill: #78859b;
   font-family: sans-serif;
   font-size: 12px;
+}
+
+.diagram-message-error {
+  fill: #b54708;
+  font-weight: 700;
 }
 
 .summary-card > .section-heading {
