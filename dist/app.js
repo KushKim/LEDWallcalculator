@@ -15,15 +15,24 @@ const dbStatus = document.querySelector("#db-status");
 const databaseHelp = document.querySelector("#database-help");
 const accessScreen = document.querySelector("#access-screen");
 const appContent = document.querySelector("#app-content");
+const sessionLabel = document.querySelector("#session-label");
 const projectDialog = document.querySelector("#project-dialog");
 const projectStatus = document.querySelector("#project-status");
 const activeProjectLabel = document.querySelector("#active-project-label");
+const reloadLatestButton = document.querySelector("#reload-latest-project");
 const projectSearchInput = document.querySelector("#project-search");
 const projectDateFilter = document.querySelector("#project-date-filter");
 const projectContactFilter = document.querySelector("#project-contact-filter");
 const projectBrowserList = document.querySelector("#project-browser-list");
+const deletedProjectsButton = document.querySelector("#toggle-deleted-projects");
+const projectListMode = document.querySelector("#project-list-mode");
 const materialSearchInput = document.querySelector("#material-search");
 const materialCategoryFilter = document.querySelector("#material-category-filter");
+const adminPanel = document.querySelector("#admin-panel");
+const roleUserList = document.querySelector("#role-user-list");
+const exportBackupButton = document.querySelector("#export-backup-button");
+const importBackupButton = document.querySelector("#import-backup-button");
+const backupFileInput = document.querySelector("#backup-file");
 const projectControls = [
   "#new-project-button",
   "#open-project-browser-button",
@@ -36,11 +45,27 @@ const SUPABASE_CONFIG = window.APP_CONFIG ?? {};
 
 let currentCalculation = null;
 let accessToken = null;
+let currentUser = null;
+let currentRole = null;
 let catalogMaterials = [];
 let selectedMaterials = [];
 let editingMaterialId = null;
 let savedProjects = [];
+let deletedProjects = [];
 let activeProjectId = null;
+let activeProjectVersion = null;
+let showingDeletedProjects = false;
+let conflictProjectId = null;
+let loadingRoleForUser = null;
+let loadedDataForUser = null;
+let handlingExpiredSession = false;
+let supabaseRequest = async () => {
+  throw new Error("Supabase 연결 모듈을 불러오지 못했습니다.");
+};
+
+if (window.AppApi) {
+  supabaseRequest = window.AppApi.request;
+}
 
 function formatNumber(value) {
   return value.toLocaleString("ko-KR");
@@ -48,6 +73,10 @@ function formatNumber(value) {
 
 function formatMeters(value) {
   return `${Number(value.toFixed(2))}m`;
+}
+
+function isAdmin() {
+  return currentRole === "admin";
 }
 
 function setDbStatus(message, state = "neutral") {
@@ -67,39 +96,13 @@ function isSupabaseConfigured() {
 
   try {
     const url = new URL(SUPABASE_CONFIG.supabaseUrl);
-    return url.protocol === "https:" && SUPABASE_CONFIG.supabaseAnonKey.trim().length > 0;
+    return url.protocol === "https:"
+      && SUPABASE_CONFIG.supabaseAnonKey.trim().length > 0
+      && Boolean(window.AppAuth)
+      && Boolean(window.AppApi);
   } catch {
     return false;
   }
-}
-
-async function supabaseRequest(path, { method = "GET", body, authenticated = true } = {}) {
-  const headers = {
-    apikey: SUPABASE_CONFIG.supabaseAnonKey,
-    "Content-Type": "application/json",
-  };
-  if (method === "POST" || method === "PATCH") {
-    headers.Prefer = "return=representation";
-  }
-  if (authenticated && accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  } else {
-    headers.Authorization = `Bearer ${SUPABASE_CONFIG.supabaseAnonKey}`;
-  }
-
-  const response = await fetch(`${SUPABASE_CONFIG.supabaseUrl.replace(/\/$/, "")}${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const responseText = await response.text();
-  const responseBody = responseText ? JSON.parse(responseText) : null;
-
-  if (!response.ok) {
-    const message = responseBody?.msg ?? responseBody?.message ?? responseBody?.hint ?? `요청 실패 (${response.status})`;
-    throw new Error(message);
-  }
-  return responseBody;
 }
 
 function updateCheckerboard(columns, rows, panelAspectRatio) {
@@ -181,6 +184,7 @@ function updateProjectDetails() {
   const contactName = document.querySelector("#contact-name").value.trim();
   const printDate = new Intl.DateTimeFormat("ko-KR", { dateStyle: "long" }).format(new Date());
 
+  document.title = `${projectName || "LED 월 설치"} - 물품준비서`;
   document.querySelector("#print-project-name").textContent = projectName || "LED 월 설치";
   document.querySelector("#print-venue").textContent = venue || "미입력";
   document.querySelector("#print-contact").textContent = contactName || "미입력";
@@ -192,9 +196,15 @@ function updateProjectDetails() {
 
 function updateProjectControls() {
   const isAuthenticated = accessToken !== null;
+  const canUseProjects = isAuthenticated && loadedDataForUser === currentUser?.id;
   projectControls.forEach((control) => {
-    control.disabled = !isAuthenticated;
+    control.disabled = !canUseProjects;
   });
+  exportBackupButton.disabled = !isAuthenticated || loadedDataForUser !== currentUser?.id;
+  exportBackupButton.hidden = !isAdmin();
+  importBackupButton.hidden = !isAdmin();
+  deletedProjectsButton.hidden = !isAdmin();
+  adminPanel.hidden = !isAdmin();
 }
 
 function makeOption(label, value) {
@@ -207,8 +217,9 @@ function makeOption(label, value) {
 function renderProjectFilters() {
   const selectedDate = projectDateFilter.value;
   const selectedContact = projectContactFilter.value;
-  const dates = [...new Set(savedProjects.map((project) => project.event_date).filter(Boolean))].sort();
-  const contacts = [...new Set(savedProjects.map((project) => project.contact_name?.trim()).filter(Boolean))]
+  const projects = showingDeletedProjects ? deletedProjects : savedProjects;
+  const dates = [...new Set(projects.map((project) => project.event_date).filter(Boolean))].sort();
+  const contacts = [...new Set(projects.map((project) => project.contact_name?.trim()).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right, "ko"));
 
   projectDateFilter.replaceChildren(makeOption("전체 날짜", ""));
@@ -245,7 +256,8 @@ function renderProjectList() {
   const query = projectSearchInput.value.trim().toLocaleLowerCase("ko");
   const date = projectDateFilter.value;
   const contact = projectContactFilter.value;
-  const projects = savedProjects.filter((project) => {
+  const source = showingDeletedProjects ? deletedProjects : savedProjects;
+  const projects = source.filter((project) => {
     const searchable = [project.name, project.venue, project.contact_name]
       .filter(Boolean)
       .join(" ")
@@ -255,12 +267,16 @@ function renderProjectList() {
       && (!contact || project.contact_name === contact);
   });
 
+  deletedProjectsButton.textContent = showingDeletedProjects
+    ? "진행 중인 프로젝트 보기"
+    : "삭제된 프로젝트 보기";
+  projectListMode.textContent = showingDeletedProjects ? "삭제된 프로젝트" : "진행 중인 프로젝트";
   projectBrowserList.replaceChildren();
-  document.querySelector("#project-results-count").textContent = `${formatNumber(projects.length)} / ${formatNumber(savedProjects.length)}개 프로젝트`;
+  document.querySelector("#project-results-count").textContent = `${formatNumber(projects.length)} / ${formatNumber(source.length)}개 프로젝트`;
   if (projects.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-note project-empty";
-    empty.textContent = savedProjects.length ? "검색 조건에 맞는 프로젝트가 없습니다." : "저장된 프로젝트가 없습니다.";
+    empty.textContent = source.length ? "검색 조건에 맞는 프로젝트가 없습니다." : "저장된 프로젝트가 없습니다.";
     projectBrowserList.append(empty);
     return;
   }
@@ -284,28 +300,41 @@ function renderProjectList() {
 
     const actions = document.createElement("div");
     actions.className = "project-result-actions";
-    const loadButton = document.createElement("button");
-    loadButton.className = "button button-primary";
-    loadButton.type = "button";
-    loadButton.textContent = "불러오기";
-    loadButton.addEventListener("click", () => loadProject(project));
-    const copyButton = document.createElement("button");
-    copyButton.className = "button button-secondary";
-    copyButton.type = "button";
-    copyButton.textContent = "복사";
-    copyButton.addEventListener("click", () => saveProject({ duplicateFrom: project }));
-    const deleteButton = document.createElement("button");
-    deleteButton.className = "button button-danger";
-    deleteButton.type = "button";
-    deleteButton.textContent = "삭제";
-    deleteButton.addEventListener("click", () => deleteProject(project));
-    actions.append(loadButton, copyButton, deleteButton);
+    if (showingDeletedProjects) {
+      const restoreButton = document.createElement("button");
+      restoreButton.className = "button button-secondary";
+      restoreButton.type = "button";
+      restoreButton.textContent = "복구";
+      restoreButton.addEventListener("click", () => restoreProject(project));
+      actions.append(restoreButton);
+    } else {
+      const loadButton = document.createElement("button");
+      loadButton.className = "button button-primary";
+      loadButton.type = "button";
+      loadButton.textContent = "불러오기";
+      loadButton.addEventListener("click", () => loadProject(project));
+      const copyButton = document.createElement("button");
+      copyButton.className = "button button-secondary";
+      copyButton.type = "button";
+      copyButton.textContent = "복사";
+      copyButton.addEventListener("click", () => saveProject({ duplicateFrom: project }));
+      actions.append(loadButton, copyButton);
+      if (isAdmin()) {
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "button button-danger";
+        deleteButton.type = "button";
+        deleteButton.textContent = "삭제";
+        deleteButton.addEventListener("click", () => deleteProject(project));
+        actions.append(deleteButton);
+      }
+    }
     card.append(detail, actions);
     projectBrowserList.append(card);
   });
 }
 
 function openProjectBrowser() {
+  showingDeletedProjects = false;
   renderProjectFilters();
   renderProjectList();
   projectDialog.showModal();
@@ -341,6 +370,9 @@ function setProjectForm(project) {
   renderSelectedMaterials();
   updateCalculator();
   activeProjectLabel.textContent = project.name;
+  activeProjectVersion = Number(project.version) || 1;
+  conflictProjectId = null;
+  reloadLatestButton.hidden = true;
 }
 
 function getProjectPayload() {
@@ -380,19 +412,35 @@ async function loadProjects() {
   setProjectStatus("프로젝트 목록 불러오는 중", "loading");
   try {
     const records = await supabaseRequest(
-      "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,updated_at&order=updated_at.desc",
+      "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by&deleted_at=is.null&order=updated_at.desc",
     );
     if (!Array.isArray(records)) {
       throw new Error("DB에서 프로젝트 목록 형식이 올바르지 않습니다.");
     }
     savedProjects = records;
+    deletedProjects = [];
     renderProjectFilters();
     renderProjectList();
     setProjectStatus(`${formatNumber(savedProjects.length)}개 프로젝트 · 팀 공유`, "success");
+    return true;
   } catch (error) {
     setProjectStatus("프로젝트 목록을 불러오지 못했습니다", "error");
     setDbStatus(error.message, "error");
+    return false;
   }
+}
+
+async function loadDeletedProjects() {
+  if (!isAdmin()) return;
+  setProjectStatus("삭제된 프로젝트 불러오는 중", "loading");
+  const records = await supabaseRequest(
+    "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by&deleted_at=not.is.null&order=deleted_at.desc",
+  );
+  if (!Array.isArray(records)) {
+    throw new Error("삭제된 프로젝트 목록 형식이 올바르지 않습니다.");
+  }
+  deletedProjects = records;
+  setProjectStatus(`${formatNumber(deletedProjects.length)}개 삭제 프로젝트 · 관리자 복구 가능`, "success");
 }
 
 async function saveProject({ duplicateFrom = null } = {}) {
@@ -426,12 +474,17 @@ async function saveProject({ duplicateFrom = null } = {}) {
 
   try {
     const path = shouldUpdate
-      ? `/rest/v1/projects?id=eq.${encodeURIComponent(activeProjectId)}&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,updated_at`
-      : "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,updated_at";
+      ? `/rest/v1/projects?id=eq.${encodeURIComponent(activeProjectId)}&version=eq.${encodeURIComponent(activeProjectVersion)}&deleted_at=is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by`
+      : "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by";
     const saved = await supabaseRequest(path, {
       method: shouldUpdate ? "PATCH" : "POST",
-      body: shouldUpdate ? { ...payload, updated_at: new Date().toISOString() } : payload,
+      body: payload,
     });
+    if (shouldUpdate && Array.isArray(saved) && saved.length === 0) {
+      const conflict = new Error("다른 사용자가 이 프로젝트를 먼저 수정했습니다. 최신 버전을 확인하세요.");
+      conflict.code = "PROJECT_CONFLICT";
+      throw conflict;
+    }
     if (!Array.isArray(saved) || saved.length !== 1) {
       throw new Error("저장된 프로젝트를 확인할 수 없습니다.");
     }
@@ -455,7 +508,13 @@ async function saveProject({ duplicateFrom = null } = {}) {
       setProjectStatus("프로젝트를 저장했습니다", "success");
     }
   } catch (error) {
-    setProjectStatus(duplicateFrom ? "프로젝트를 복사하지 못했습니다" : "프로젝트를 저장하지 못했습니다", "error");
+    if (error.code === "PROJECT_CONFLICT") {
+      conflictProjectId = activeProjectId;
+      reloadLatestButton.hidden = false;
+      setProjectStatus(error.message, "error");
+    } else {
+      setProjectStatus(duplicateFrom ? "프로젝트를 복사하지 못했습니다" : "프로젝트를 저장하지 못했습니다", "error");
+    }
     setDbStatus(error.message, "error");
   } finally {
     saveButton.disabled = false;
@@ -465,6 +524,10 @@ async function saveProject({ duplicateFrom = null } = {}) {
 
 function startNewProject() {
   activeProjectId = null;
+  activeProjectVersion = null;
+  conflictProjectId = null;
+  reloadLatestButton.hidden = true;
+  showingDeletedProjects = false;
   projectDialog.close();
   projectSearchInput.value = "";
   projectDateFilter.value = "";
@@ -496,20 +559,78 @@ function loadProject(project) {
 }
 
 async function deleteProject(project) {
-  if (!window.confirm(`“${project.name}” 프로젝트를 삭제할까요? 삭제 후에는 복구할 수 없습니다.`)) {
+  if (!isAdmin()) {
+    setProjectStatus("프로젝트 삭제는 관리자만 할 수 있습니다", "error");
+    return;
+  }
+  if (!window.confirm(`“${project.name}” 프로젝트를 삭제할까요? 휴지통에서 관리자가 복구할 수 있습니다.`)) {
     return;
   }
 
   setProjectStatus("프로젝트 삭제 중", "loading");
   try {
-    await supabaseRequest(`/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}`, { method: "DELETE" });
+    const deleted = await supabaseRequest(
+      `/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}&version=eq.${encodeURIComponent(project.version)}&deleted_at=is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by`,
+      { method: "PATCH", body: { deleted_at: new Date().toISOString(), deleted_by: currentUser.id } },
+    );
+    if (!Array.isArray(deleted) || deleted.length !== 1) {
+      throw new Error("프로젝트가 이미 변경되었거나 삭제되었습니다. 목록을 새로고침해 주세요.");
+    }
     savedProjects = savedProjects.filter((item) => item.id !== project.id);
-    if (activeProjectId === project.id) startNewProject();
+    deletedProjects.unshift(deleted[0]);
+    if (activeProjectId === project.id) {
+      startNewProject();
+    }
     renderProjectFilters();
     renderProjectList();
-    setProjectStatus("프로젝트를 삭제했습니다", "success");
+    setProjectStatus("프로젝트를 휴지통으로 이동했습니다", "success");
   } catch (error) {
     setProjectStatus("프로젝트를 삭제하지 못했습니다", "error");
+    setDbStatus(error.message, "error");
+  }
+}
+
+async function restoreProject(project) {
+  if (!isAdmin()) return;
+  if (!window.confirm(`“${project.name}” 프로젝트를 복구할까요?`)) return;
+  setProjectStatus("프로젝트 복구 중", "loading");
+  try {
+    const restored = await supabaseRequest(
+      `/rest/v1/projects?id=eq.${encodeURIComponent(project.id)}&version=eq.${encodeURIComponent(project.version)}&deleted_at=not.is.null&select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by`,
+      { method: "PATCH", body: { deleted_at: null, deleted_by: null } },
+    );
+    if (!Array.isArray(restored) || restored.length !== 1) {
+      throw new Error("프로젝트를 복구하지 못했습니다. 목록을 새로고침해 주세요.");
+    }
+    deletedProjects = deletedProjects.filter((item) => item.id !== project.id);
+    savedProjects.unshift(restored[0]);
+    savedProjects.sort((left, right) => String(right.updated_at).localeCompare(String(left.updated_at)));
+    renderProjectFilters();
+    renderProjectList();
+    setProjectStatus(`“${project.name}” 프로젝트를 복구했습니다`, "success");
+  } catch (error) {
+    setProjectStatus("프로젝트를 복구하지 못했습니다", "error");
+    setDbStatus(error.message, "error");
+  }
+}
+
+async function reloadLatestProject() {
+  if (!conflictProjectId) return;
+  if (!window.confirm("현재 화면에서 저장하지 않은 변경 내용은 사라집니다. 최신 버전을 불러올까요?")) return;
+  try {
+    const records = await supabaseRequest(
+      `/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by&id=eq.${encodeURIComponent(conflictProjectId)}&deleted_at=is.null`,
+    );
+    if (!Array.isArray(records) || records.length !== 1) {
+      throw new Error("최신 프로젝트를 찾을 수 없습니다.");
+    }
+    savedProjects = savedProjects.map((item) => item.id === records[0].id ? records[0] : item);
+    loadProject(records[0]);
+    renderProjectFilters();
+    renderProjectList();
+    setProjectStatus("최신 프로젝트 버전을 불러왔습니다", "success");
+  } catch (error) {
+    setProjectStatus("최신 프로젝트를 불러오지 못했습니다", "error");
     setDbStatus(error.message, "error");
   }
 }
@@ -708,7 +829,8 @@ function renderCatalogMaterials() {
     editButton.type = "button";
     editButton.textContent = "수정";
     editButton.setAttribute("aria-label", `${material.name} 자재 수정`);
-    editButton.disabled = accessToken === null;
+    editButton.hidden = !isAdmin();
+    editButton.disabled = !isAdmin();
     editButton.addEventListener("click", () => {
       editingMaterialId = material.id;
       document.querySelector("#catalog-name").value = material.name;
@@ -721,9 +843,46 @@ function renderCatalogMaterials() {
       document.querySelector("#catalog-name").focus();
     });
 
-    row.append(details, editButton);
+    row.append(details);
+    if (isAdmin()) {
+      const actions = document.createElement("div");
+      actions.className = "catalog-actions";
+      const deleteButton = document.createElement("button");
+      deleteButton.className = "button button-danger catalog-edit";
+      deleteButton.type = "button";
+      deleteButton.textContent = "삭제";
+      deleteButton.setAttribute("aria-label", `${material.name} 자재 삭제`);
+      deleteButton.addEventListener("click", () => deleteMaterial(material));
+      actions.append(editButton, deleteButton);
+      row.append(actions);
+    }
     list.append(row);
   });
+}
+
+async function deleteMaterial(material) {
+  if (!isAdmin()) return;
+  if (!window.confirm(`“${material.name}” 자재를 DB에서 삭제할까요? 이미 저장된 프로젝트의 준비서 사본에는 영향이 없습니다.`)) {
+    return;
+  }
+  try {
+    const deleted = await supabaseRequest(
+      `/rest/v1/materials?id=eq.${encodeURIComponent(material.id)}&select=id`,
+      { method: "DELETE" },
+    );
+    if (!Array.isArray(deleted) || deleted.length !== 1) {
+      throw new Error("자재가 이미 삭제되었거나 변경 권한이 없습니다.");
+    }
+    catalogMaterials = catalogMaterials.filter((item) => item.id !== material.id);
+    if (editingMaterialId === material.id) resetCatalogForm();
+    renderMaterialFilters();
+    renderMaterialSelection();
+    renderCatalogMaterials();
+    setDbStatus(`${material.name} 자재를 삭제했습니다`, "success");
+  } catch (error) {
+    setDbStatus("자재를 삭제하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  }
 }
 
 function resetCatalogForm() {
@@ -772,8 +931,14 @@ function updateAuthControls(isAuthenticated) {
   document.querySelector("#login-password").disabled = isAuthenticated || !isSupabaseConfigured();
   document.querySelector("#login-button").disabled = isAuthenticated || !isSupabaseConfigured();
   logoutButton.hidden = !isAuthenticated;
-  catalogSubmitButton.disabled = !isAuthenticated;
+  catalogSubmitButton.disabled = !isAuthenticated || !isAdmin();
+  document.querySelector("#catalog-name").disabled = !isAdmin();
+  document.querySelector("#catalog-category").disabled = !isAdmin();
+  document.querySelector("#catalog-unit").disabled = !isAdmin();
+  document.querySelector("#catalog-notes").disabled = !isAdmin();
+  catalogCancelButton.disabled = !isAdmin();
   renderMaterialSelection();
+  renderCatalogMaterials();
   updateProjectControls();
 }
 
@@ -781,7 +946,7 @@ async function loadCatalog() {
   setDbStatus("DB 자재 불러오는 중", "loading");
   try {
     const records = await supabaseRequest(
-      "/rest/v1/materials?select=id,name,category,unit,notes&order=category.asc,name.asc",
+      "/rest/v1/materials?select=id,name,category,unit,notes,created_at&order=category.asc,name.asc",
     );
     if (!Array.isArray(records)) {
       throw new Error("DB에서 자재 목록 형식이 올바르지 않습니다.");
@@ -792,9 +957,11 @@ async function loadCatalog() {
     renderCatalogMaterials();
     setDbStatus(`자재 ${formatNumber(catalogMaterials.length)}종 연결됨`, "success");
     databaseHelp.textContent = "자재를 추가하고 준비서에 필요한 수량을 담을 수 있습니다.";
+    return true;
   } catch (error) {
     setDbStatus("자재 목록을 불러오지 못했습니다", "error");
     databaseHelp.textContent = error.message;
+    return false;
   }
 }
 
@@ -808,26 +975,10 @@ async function handleLogin(event) {
   setDbStatus("로그인 중", "loading");
   databaseHelp.textContent = "Supabase 계정을 확인하고 있습니다...";
   try {
-    const response = await supabaseRequest("/auth/v1/token?grant_type=password", {
-      method: "POST",
-      authenticated: false,
-      body: { email, password },
-    });
-    if (typeof response?.access_token !== "string") {
-      throw new Error("로그인 응답에 인증 토큰이 없습니다.");
-    }
-    accessToken = response.access_token;
+    const session = await window.AppAuth.signIn(email, password);
     document.querySelector("#login-password").value = "";
-    updateAuthControls(true);
-    accessScreen.hidden = true;
-    appContent.hidden = false;
-    await loadCatalog();
-    await loadProjects();
+    await applyAuthSession(session);
   } catch (error) {
-    accessToken = null;
-    appContent.hidden = true;
-    accessScreen.hidden = false;
-    updateAuthControls(false);
     setDbStatus("로그인하지 못했습니다", "error");
     databaseHelp.textContent = error.message;
   } finally {
@@ -837,8 +988,8 @@ async function handleLogin(event) {
 
 async function handleCatalogSubmit(event) {
   event.preventDefault();
-  if (!accessToken) {
-    setDbStatus("자재를 수정하려면 먼저 로그인하세요", "error");
+  if (!isAdmin()) {
+    setDbStatus("자재를 수정하려면 관리자 권한이 필요합니다", "error");
     return;
   }
 
@@ -856,8 +1007,8 @@ async function handleCatalogSubmit(event) {
 
   try {
     const path = isEditing
-      ? `/rest/v1/materials?id=eq.${encodeURIComponent(materialId)}&select=id,name,category,unit,notes`
-      : "/rest/v1/materials?select=id,name,category,unit,notes";
+      ? `/rest/v1/materials?id=eq.${encodeURIComponent(materialId)}&select=id,name,category,unit,notes,created_at`
+      : "/rest/v1/materials?select=id,name,category,unit,notes,created_at";
     const saved = await supabaseRequest(path, {
       method: isEditing ? "PATCH" : "POST",
       body: material,
@@ -889,7 +1040,174 @@ async function handleCatalogSubmit(event) {
     setDbStatus(isEditing ? "자재를 수정하지 못했습니다" : "자재를 저장하지 못했습니다", "error");
     databaseHelp.textContent = error.message;
   } finally {
-    submitButton.disabled = accessToken === null;
+    submitButton.disabled = accessToken === null || !isAdmin();
+  }
+}
+
+function renderRoleUsers(users) {
+  roleUserList.replaceChildren();
+  if (users.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-note";
+    empty.textContent = "등록된 사용자 계정이 없습니다.";
+    roleUserList.append(empty);
+    return;
+  }
+
+  users.forEach((user) => {
+    const row = document.createElement("div");
+    row.className = "role-user-row";
+    const email = document.createElement("span");
+    email.className = "role-user-email";
+    email.textContent = user.email || user.user_id;
+    const role = document.createElement("select");
+    role.setAttribute("aria-label", `${email.textContent} 역할`);
+    role.append(makeOption("직원", "staff"), makeOption("관리자", "admin"));
+    role.value = user.role;
+    role.disabled = user.user_id === currentUser?.id;
+    const saveButton = document.createElement("button");
+    saveButton.className = "button button-secondary catalog-edit";
+    saveButton.type = "button";
+    saveButton.textContent = "역할 저장";
+    saveButton.disabled = role.disabled;
+    saveButton.addEventListener("click", () => updateUserRole(user, role.value, saveButton));
+    row.append(email, role, saveButton);
+    roleUserList.append(row);
+  });
+}
+
+async function loadRoleUsers() {
+  if (!isAdmin()) {
+    roleUserList.replaceChildren();
+    return true;
+  }
+  roleUserList.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "empty-note";
+  loading.textContent = "사용자 역할을 불러오는 중입니다.";
+  roleUserList.append(loading);
+  const users = await supabaseRequest(
+    "/rest/v1/user_roles?select=user_id,email,role&order=email.asc",
+  );
+  if (!Array.isArray(users)) {
+    throw new Error("사용자 역할 목록 형식이 올바르지 않습니다.");
+  }
+  renderRoleUsers(users);
+  return true;
+}
+
+async function updateUserRole(user, role, button) {
+  if (!isAdmin() || user.user_id === currentUser?.id) return;
+  button.disabled = true;
+  try {
+    const updated = await supabaseRequest(
+      `/rest/v1/user_roles?user_id=eq.${encodeURIComponent(user.user_id)}&select=user_id,email,role`,
+      { method: "PATCH", body: { role } },
+    );
+    if (!Array.isArray(updated) || updated.length !== 1) {
+      throw new Error("사용자 역할을 변경하지 못했습니다.");
+    }
+    await loadRoleUsers();
+    setDbStatus(`${updated[0].email || "사용자"} 역할을 변경했습니다`, "success");
+  } catch (error) {
+    setDbStatus("사용자 역할을 변경하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function exportBackup() {
+  if (!accessToken || !isAdmin()) return;
+  setDbStatus("백업 준비 중", "loading");
+  const backup = await supabaseRequest("/rest/v1/rpc/export_backup", {
+    method: "POST",
+    body: {},
+  });
+  const validation = window.Backup.validate(backup);
+  if (!validation.valid) {
+    throw new Error(`서버 백업 데이터 검증 실패: ${validation.errors.join(" ")}`);
+  }
+  const blob = new Blob([JSON.stringify(backup)], { type: "application/json;charset=utf-8" });
+  if (blob.size > 10 * 1024 * 1024) {
+    throw new Error("백업 파일이 10MB를 초과해 다운로드할 수 없습니다.");
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `ledwallcalculator-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setDbStatus("프로젝트와 자재 JSON 백업을 다운로드했습니다", "success");
+}
+
+async function restoreBackupFile(file) {
+  if (!isAdmin()) {
+    setDbStatus("백업 복원은 관리자만 할 수 있습니다", "error");
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error("백업 파일은 10MB 이하여야 합니다.");
+  }
+
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch {
+    throw new Error("JSON 파일을 읽을 수 없습니다. 올바른 백업 파일인지 확인해 주세요.");
+  }
+  const validation = window.Backup.validate(backup);
+  if (!validation.valid) {
+    throw new Error(`백업 파일 검증 실패: ${validation.errors.join(" ")}`);
+  }
+  if (!window.confirm(
+    `프로젝트 ${formatNumber(backup.projects.length)}개와 자재 ${formatNumber(backup.materials.length)}개를 복원할까요?\n같은 ID의 데이터는 덮어쓰며, DB 제약 조건 위반 시 전체 복원이 취소됩니다.`,
+  )) {
+    return;
+  }
+
+  setDbStatus("백업 복원 중", "loading");
+  const result = await supabaseRequest("/rest/v1/rpc/restore_backup", {
+    method: "POST",
+    body: { p_backup: backup },
+  });
+  const restoreResult = Array.isArray(result) ? result[0] : result;
+  if (!restoreResult || typeof restoreResult !== "object") {
+    throw new Error("복원 결과를 확인할 수 없습니다.");
+  }
+  const [catalogLoaded, projectsLoaded] = await Promise.all([loadCatalog(), loadProjects()]);
+  if (!catalogLoaded || !projectsLoaded) {
+    setDbStatus("백업 복원은 완료했지만 목록 새로고침에 실패했습니다", "error");
+    databaseHelp.textContent = "페이지를 새로고침해 복원된 데이터를 확인해 주세요.";
+    return;
+  }
+  if (isAdmin()) {
+    try {
+      await loadDeletedProjects();
+    } catch (error) {
+      setDbStatus("백업 복원은 완료했지만 휴지통을 새로고침하지 못했습니다", "error");
+      databaseHelp.textContent = error.message;
+      return;
+    }
+  }
+  setDbStatus(
+    `복원 완료 · 프로젝트 ${formatNumber(restoreResult.projects ?? backup.projects.length)}개, 자재 ${formatNumber(restoreResult.materials ?? backup.materials.length)}개`,
+    "success",
+  );
+}
+
+async function handleBackupFileChange() {
+  const file = backupFileInput.files?.[0];
+  if (!file) return;
+  try {
+    await restoreBackupFile(file);
+  } catch (error) {
+    setDbStatus("백업을 복원하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  } finally {
+    backupFileInput.value = "";
   }
 }
 
@@ -919,12 +1237,23 @@ function addSelectedMaterial() {
   setDbStatus(`${material.name} 자재를 준비서에 추가했습니다`, "success");
 }
 
-function handleLogout() {
+function clearAuthenticatedState(message = "로그아웃했습니다") {
   accessToken = null;
+  currentUser = null;
+  currentRole = null;
+  loadingRoleForUser = null;
+  loadedDataForUser = null;
   catalogMaterials = [];
   selectedMaterials = [];
   savedProjects = [];
+  deletedProjects = [];
+  roleUserList.replaceChildren();
   activeProjectId = null;
+  activeProjectVersion = null;
+  showingDeletedProjects = false;
+  conflictProjectId = null;
+  reloadLatestButton.hidden = true;
+  sessionLabel.textContent = "로그인 필요";
   resetCatalogForm();
   appContent.hidden = true;
   accessScreen.hidden = false;
@@ -936,16 +1265,115 @@ function handleLogout() {
   renderSelectedMaterials();
   renderPackingList();
   updateAuthControls(false);
-  setDbStatus("로그아웃했습니다", "neutral");
+  setDbStatus(message, "neutral");
   databaseHelp.textContent = "Supabase 계정으로 로그인해 준비서 작성을 시작하세요.";
+}
+
+async function handleLogout() {
+  let notice = null;
+  try {
+    await window.AppAuth.signOut();
+  } catch (error) {
+    notice = `서버 로그아웃 상태를 확인하지 못했습니다: ${error.message}`;
+    try {
+      window.AppAuth.clearLocalSession();
+    } catch (storageError) {
+      notice += ` ${storageError.message}`;
+    }
+  } finally {
+    clearAuthenticatedState(notice ? "로그아웃 상태를 확인해 주세요" : "로그아웃했습니다");
+    if (notice) databaseHelp.textContent = notice;
+  }
+}
+
+async function applyAuthSession(session) {
+  if (!session?.access_token || !session.user?.id) {
+    if (accessToken !== null) clearAuthenticatedState("로그인 세션이 종료되었습니다");
+    return;
+  }
+
+  const userId = session.user.id;
+  const userChanged = currentUser?.id !== userId;
+  if (userChanged) {
+    currentRole = null;
+    loadedDataForUser = null;
+    catalogMaterials = [];
+    savedProjects = [];
+    deletedProjects = [];
+    roleUserList.replaceChildren();
+    selectedMaterials = [];
+    activeProjectId = null;
+    activeProjectVersion = null;
+    conflictProjectId = null;
+    activeProjectLabel.textContent = "새 프로젝트";
+    document.querySelector("#project-name").value = "";
+    document.querySelector("#venue").value = "";
+    document.querySelector("#event-date").value = "";
+    document.querySelector("#contact-name").value = "";
+    widthInput.value = "4";
+    heightInput.value = "3";
+    panelOptions.forEach((option) => {
+      option.checked = option.value === "standard";
+      option.closest(".panel-option").classList.toggle("selected", option.checked);
+    });
+    resetCatalogForm();
+    updateProjectDetails();
+    updateCalculator();
+    renderSelectedMaterials();
+    renderProjectFilters();
+    renderProjectList();
+  }
+  accessToken = session.access_token;
+  currentUser = session.user;
+  const roleLabel = currentRole === null ? "권한 확인 중" : currentRole === "admin" ? "관리자" : "직원";
+  sessionLabel.textContent = `${session.user.email || "계정"} · ${roleLabel} · 자동 갱신`;
+  accessScreen.hidden = true;
+  appContent.hidden = false;
+  document.querySelector("#login-password").value = "";
+
+  if (loadingRoleForUser === userId) return;
+  if (currentRole === null || loadedDataForUser !== userId) {
+    loadingRoleForUser = userId;
+    currentRole = "staff";
+    updateAuthControls(true);
+    try {
+      const roles = await supabaseRequest(
+        `/rest/v1/user_roles?select=role&user_id=eq.${encodeURIComponent(userId)}`,
+      );
+      if (!Array.isArray(roles) || roles.length !== 1 || !["admin", "staff"].includes(roles[0].role)) {
+        throw new Error("계정 역할을 확인할 수 없습니다. 관리자에게 계정 권한을 요청해 주세요.");
+      }
+      currentRole = roles[0].role;
+      sessionLabel.textContent = `${session.user.email || "계정"} · ${currentRole === "admin" ? "관리자" : "직원"} · 자동 갱신`;
+      updateAuthControls(true);
+      const tasks = [loadCatalog(), loadProjects()];
+      if (isAdmin()) tasks.push(loadRoleUsers());
+      const results = await Promise.all(tasks);
+      if (results.every(Boolean)) loadedDataForUser = userId;
+    } catch (error) {
+      setDbStatus("계정 권한을 불러오지 못했습니다", "error");
+      databaseHelp.textContent = error.message;
+    } finally {
+      loadingRoleForUser = null;
+      updateAuthControls(true);
+    }
+    return;
+  }
+
+  updateAuthControls(true);
 }
 
 function initializeDatabase() {
   appContent.hidden = true;
   accessScreen.hidden = false;
   if (!isSupabaseConfigured()) {
-    setDbStatus("Supabase 설정 필요", "error");
-    databaseHelp.textContent = "supabase-config.js에 프로젝트 URL과 공개 anon key를 설정한 뒤 페이지를 다시 배포하세요.";
+    const configPresent = typeof SUPABASE_CONFIG.supabaseUrl === "string"
+      && typeof SUPABASE_CONFIG.supabaseAnonKey === "string"
+      && SUPABASE_CONFIG.supabaseAnonKey.trim().length > 0;
+    setDbStatus(configPresent ? "Supabase 인증 모듈을 사용할 수 없습니다" : "Supabase 설정 필요", "error");
+    databaseHelp.textContent = configPresent
+      ? "Supabase Auth SDK가 로드되지 않았습니다. 네트워크 연결을 확인하고 페이지를 새로고침하세요."
+      : "supabase-config.js에 프로젝트 URL과 공개 anon key를 설정한 뒤 페이지를 다시 배포하세요.";
     updateAuthControls(false);
     renderMaterialFilters();
     renderMaterialSelection();
@@ -955,6 +1383,17 @@ function initializeDatabase() {
   setDbStatus("Supabase 연결 준비됨", "neutral");
   databaseHelp.textContent = "Supabase 대시보드에서 생성한 계정으로 로그인하세요.";
   updateAuthControls(false);
+  window.AppAuth.onAuthStateChange((_event, session) => {
+    window.setTimeout(() => {
+      void applyAuthSession(session);
+    }, 0);
+  });
+  window.AppAuth.getSession()
+    .then(applyAuthSession)
+    .catch((error) => {
+      setDbStatus("로그인 상태를 확인하지 못했습니다", "error");
+      databaseHelp.textContent = error.message;
+    });
 }
 
 widthInput.addEventListener("input", updateCalculator);
@@ -972,6 +1411,31 @@ addMaterialButton.addEventListener("click", addSelectedMaterial);
 document.querySelector("#new-project-button").addEventListener("click", startNewProject);
 document.querySelector("#open-project-browser-button").addEventListener("click", openProjectBrowser);
 document.querySelector("#save-project-button").addEventListener("click", () => saveProject());
+reloadLatestButton.addEventListener("click", reloadLatestProject);
+deletedProjectsButton.addEventListener("click", async () => {
+  showingDeletedProjects = !showingDeletedProjects;
+  if (showingDeletedProjects) {
+    try {
+      await loadDeletedProjects();
+    } catch (error) {
+      showingDeletedProjects = false;
+      setProjectStatus("삭제된 프로젝트를 불러오지 못했습니다", "error");
+      setDbStatus(error.message, "error");
+    }
+  }
+  renderProjectFilters();
+  renderProjectList();
+});
+exportBackupButton.addEventListener("click", async () => {
+  try {
+    await exportBackup();
+  } catch (error) {
+    setDbStatus("백업을 준비하지 못했습니다", "error");
+    databaseHelp.textContent = error.message;
+  }
+});
+importBackupButton.addEventListener("click", () => backupFileInput.click());
+backupFileInput.addEventListener("change", handleBackupFileChange);
 document.querySelector("#close-project-dialog").addEventListener("click", () => projectDialog.close());
 projectDialog.addEventListener("click", (event) => {
   if (event.target === projectDialog) projectDialog.close();
@@ -986,6 +1450,27 @@ materialSearchInput.addEventListener("input", () => {
 materialCategoryFilter.addEventListener("change", () => {
   renderMaterialSelection();
   renderCatalogMaterials();
+});
+window.addEventListener("app:session-expired", (event) => {
+  if (handlingExpiredSession) return;
+  handlingExpiredSession = true;
+  void (async () => {
+    let logoutMessage = "세션이 만료되었습니다. 다시 로그인해 주세요.";
+    try {
+      await window.AppAuth.signOut();
+    } catch (error) {
+      logoutMessage = `세션이 만료되어 이 기기의 로그인 정보를 지웠습니다. ${error.message}`;
+      try {
+        window.AppAuth.clearLocalSession();
+      } catch (storageError) {
+        logoutMessage += ` ${storageError.message}`;
+      }
+    } finally {
+      clearAuthenticatedState("세션 만료");
+      databaseHelp.textContent = event.detail?.message || logoutMessage;
+      handlingExpiredSession = false;
+    }
+  })();
 });
 document.querySelector("#print-button").addEventListener("click", () => {
   if (!currentCalculation) {

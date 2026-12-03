@@ -9,7 +9,16 @@
     />
     <title>LED 월 물품준비서</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="supabase-config.js"></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"
+      integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"
+      crossorigin="anonymous"
+      defer
+    ></script>
+    <script src="supabase-config.js" defer></script>
+    <script src="js/auth.js" defer></script>
+    <script src="js/supabase-api.js" defer></script>
+    <script src="js/backup.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -65,6 +74,7 @@
         </a>
         <div class="app-topbar-actions">
           <span class="topbar-note"><span class="status-dot"></span> LED WALL · 현장 준비</span>
+          <span class="session-label" id="session-label" role="status">세션 확인 중</span>
           <button class="button button-secondary logout-button" id="logout-button" type="button" hidden>로그아웃</button>
         </div>
       </header>
@@ -75,9 +85,12 @@
           <h1 id="page-title">현장에 필요한 모든 것,<br /><span>한 장으로 준비하세요.</span></h1>
           <p class="intro-copy">LED 월 크기부터 케이블과 부자재까지 계산해 인쇄용 준비서를 만듭니다.</p>
         </div>
-        <button class="button button-primary print-button" id="print-button" type="button">
-          <span aria-hidden="true">↗</span> 준비서 인쇄
-        </button>
+        <div class="intro-actions">
+          <button class="button button-primary print-button" id="print-button" type="button">
+            <span aria-hidden="true">↗</span> PDF 저장 / 인쇄
+          </button>
+          <p class="pdf-hint">인쇄 창에서 “PDF로 저장”을 선택하세요.</p>
+        </div>
       </section>
 
       <section class="card job-card screen-only" aria-labelledby="job-title">
@@ -111,9 +124,28 @@
             <button class="button button-secondary" id="new-project-button" type="button" disabled>새 프로젝트</button>
             <button class="button button-secondary" id="open-project-browser-button" type="button" disabled>프로젝트 불러오기</button>
             <button class="button button-primary" id="save-project-button" type="button" disabled>저장</button>
+            <button class="button button-secondary" id="export-backup-button" type="button" disabled>JSON 백업 내보내기</button>
+            <button class="button button-secondary" id="import-backup-button" type="button" hidden>JSON 백업 복원</button>
+            <input id="backup-file" type="file" accept="application/json,.json" hidden />
           </div>
           <span class="active-project-label" id="active-project-label">새 프로젝트</span>
-          <span class="project-status" id="project-status" role="status">프로젝트 DB 연결 대기 중</span>
+          <div class="project-status-row">
+            <span class="project-status" id="project-status" role="status">프로젝트 DB 연결 대기 중</span>
+            <button class="button button-secondary reload-latest-button" id="reload-latest-project" type="button" hidden>최신 버전 불러오기</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card admin-panel screen-only" id="admin-panel" aria-labelledby="admin-title" hidden>
+        <div class="section-heading">
+          <div class="step-number">ADM</div>
+          <div>
+            <h2 id="admin-title">관리자 권한 관리</h2>
+            <p>계정 역할을 변경합니다. 마지막 관리자는 직원으로 변경할 수 없습니다.</p>
+          </div>
+        </div>
+        <div class="role-user-list" id="role-user-list" aria-live="polite">
+          <p class="empty-note">사용자 역할을 불러오는 중입니다.</p>
         </div>
       </section>
 
@@ -326,6 +358,10 @@
             <p>저장된 현장을 검색하고 조건별로 필터링하세요.</p>
           </div>
           <button class="dialog-close" id="close-project-dialog" type="button" aria-label="창 닫기">×</button>
+        </div>
+        <div class="project-dialog-tools">
+          <button class="button button-secondary" id="toggle-deleted-projects" type="button" hidden>삭제된 프로젝트 보기</button>
+          <span id="project-list-mode" aria-live="polite">진행 중인 프로젝트</span>
         </div>
         <div class="project-query-fields">
           <label class="text-field">
