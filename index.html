@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="LED 월 크기와 패널 규격을 입력해 필요한 패널 수, 박스 수, 체커보드를 확인하세요."
+    />
+    <title>LED 월 계산기</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="LED 월 계산기 홈">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span>WALL<span class="brand-light">MATE</span></span>
+        </a>
+        <span class="topbar-note"><span class="status-dot"></span> 현장 준비 도구</span>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">LED WALL PLANNER</p>
+        <h1 id="page-title">벽 크기만 입력하면,<br /><span>준비할 수량을 알려드려요.</span></h1>
+        <p class="intro-copy">
+          설치할 LED 월의 가로와 세로를 입력하고, 사용할 패널 규격을 선택해 보세요.
+        </p>
+      </section>
+
+      <div class="workspace">
+        <section class="card input-card" aria-labelledby="input-title">
+          <div class="section-heading">
+            <div class="step-number">01</div>
+            <div>
+              <h2 id="input-title">LED 월 크기</h2>
+              <p>설치할 벽의 크기를 미터 단위로 입력하세요.</p>
+            </div>
+          </div>
+
+          <div class="dimension-fields">
+            <label class="field">
+              <span>가로 <span class="unit-label">WIDTH</span></span>
+              <span class="input-wrap">
+                <input id="wall-width" type="number" min="0.1" max="100" step="0.1" value="4" inputmode="decimal" />
+                <span>m</span>
+              </span>
+            </label>
+            <span class="dimension-times" aria-hidden="true">×</span>
+            <label class="field">
+              <span>세로 <span class="unit-label">HEIGHT</span></span>
+              <span class="input-wrap">
+                <input id="wall-height" type="number" min="0.1" max="100" step="0.1" value="3" inputmode="decimal" />
+                <span>m</span>
+              </span>
+            </label>
+          </div>
+          <p class="field-hint">각 방향은 0.1 ~ 100m까지 입력할 수 있어요.</p>
+          <p class="input-error" id="input-error" role="alert" hidden>가로와 세로를 0.1 ~ 100m 사이로 입력해 주세요.</p>
+
+          <div class="panel-heading">
+            <h3>패널 규격</h3>
+            <span>사용할 패널을 선택하세요</span>
+          </div>
+          <div class="panel-options" role="radiogroup" aria-label="패널 규격">
+            <label class="panel-option selected">
+              <input type="radio" name="panel-size" value="standard" checked />
+              <span class="radio-indicator" aria-hidden="true"></span>
+              <span class="panel-shape portrait" aria-hidden="true"></span>
+              <span class="panel-copy">
+                <strong>기본 패널</strong>
+                <small>가로 0.5m <b>×</b> 세로 1m</small>
+              </span>
+              <span class="recommended">기본</span>
+            </label>
+            <label class="panel-option">
+              <input type="radio" name="panel-size" value="square" />
+              <span class="radio-indicator" aria-hidden="true"></span>
+              <span class="panel-shape square" aria-hidden="true"></span>
+              <span class="panel-copy">
+                <strong>정사각형 패널</strong>
+                <small>가로 0.5m <b>×</b> 세로 0.5m</small>
+              </span>
+            </label>
+          </div>
+          <div class="box-note">
+            <span class="box-icon" aria-hidden="true">▦</span>
+            <span>패널은 <strong>한 박스에 10장</strong>씩 포장되어 있어요.</span>
+          </div>
+        </section>
+
+        <section class="card results-card" aria-labelledby="results-title">
+          <div class="section-heading result-heading">
+            <div class="step-number">02</div>
+            <div>
+              <h2 id="results-title">준비 수량</h2>
+              <p>입력한 크기에 맞춰 필요한 수량을 계산했어요.</p>
+            </div>
+            <span class="live-badge"><span class="status-dot"></span> 실시간 계산</span>
+          </div>
+
+          <div class="result-grid" aria-live="polite" aria-atomic="true">
+            <article class="result-tile primary-result">
+              <span class="result-label">필요한 LED 패널</span>
+              <div class="result-value"><strong id="panel-count">24</strong><span>장</span></div>
+              <p id="panel-layout">가로 8장 <span>×</span> 세로 3장</p>
+            </article>
+            <article class="result-tile box-result">
+              <span class="result-label">챙겨갈 박스</span>
+              <div class="result-value"><strong id="box-count">3</strong><span>박스</span></div>
+              <p id="box-detail">패널 24장 <span>÷</span> 박스당 10장</p>
+            </article>
+          </div>
+
+          <div class="coverage">
+            <span class="coverage-icon" aria-hidden="true">↗</span>
+            <p>패널 설치 후 실제 크기 <strong id="coverage-size">4m × 3m</strong></p>
+            <span class="coverage-note">패널 단위 올림 적용</span>
+          </div>
+
+          <div class="board-section">
+            <div class="board-heading">
+              <div>
+                <h3>체커보드 미리보기</h3>
+                <p>패널을 교차로 켜서 테스트할 때 참고하세요.</p>
+              </div>
+              <span class="board-legend"><i></i> LED 패널</span>
+            </div>
+            <div class="checkerboard-frame">
+              <canvas id="checkerboard" role="img" aria-label="LED 패널 체커보드 미리보기"></canvas>
+            </div>
+            <div class="board-footer">
+              <span id="board-dimensions">8열 × 3행</span>
+              <span>밝은 칸부터 테스트해 보세요</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="page-footer">
+        <span class="footer-mark" aria-hidden="true">✳</span>
+        <span>박스 수는 필요한 패널을 모두 준비할 수 있도록 올림 계산합니다.</span>
+      </footer>
+    </main>
+  </body>
+</html>
