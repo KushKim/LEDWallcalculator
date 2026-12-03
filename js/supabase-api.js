@@ -26,7 +26,7 @@
     onAuthExpired,
     fetchImpl = window.fetch.bind(window),
   }) {
-    async function send(path, { method, body, authenticated }, accessToken) {
+    async function send(path, { method, body, authenticated, countExact }, accessToken) {
       const headers = {
         apikey: anonKey,
         "Content-Type": "application/json",
@@ -35,6 +35,7 @@
       if (method === "POST" || method === "PATCH" || method === "DELETE") {
         headers.Prefer = "return=representation";
       }
+      if (countExact) headers.Prefer = headers.Prefer ? `${headers.Prefer}, count=exact` : "count=exact";
 
       let response;
       let responseText;
@@ -64,8 +65,8 @@
       return { response, responseBody };
     }
 
-    async function request(path, { method = "GET", body, authenticated = true } = {}) {
-      const options = { method, body, authenticated };
+    async function request(path, { method = "GET", body, authenticated = true, countExact = false, includeResponseMetadata = false } = {}) {
+      const options = { method, body, authenticated, countExact };
       const accessToken = authenticated ? await getAccessToken() : null;
       let result = await send(path, options, accessToken);
 
@@ -128,7 +129,9 @@
           details: serverMessage,
         });
       }
-      return result.responseBody;
+      return includeResponseMetadata
+        ? { data: result.responseBody, headers: result.response.headers }
+        : result.responseBody;
     }
 
     return { request };

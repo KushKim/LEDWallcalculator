@@ -3,6 +3,7 @@ create table if not exists public.materials (
   name text not null unique check (char_length(trim(name)) between 1 and 80),
   category text not null default '기타' check (char_length(trim(category)) between 1 and 40),
   unit text not null default '개' check (char_length(trim(unit)) between 1 and 20),
+  quantity_type text not null default 'integer' check (quantity_type in ('integer', 'decimal')),
   notes text check (notes is null or char_length(notes) <= 120),
   created_at timestamptz not null default now()
 );

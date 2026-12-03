@@ -30,6 +30,21 @@
         && Number.isFinite(Date.parse(value)));
   }
 
+  function inferQuantityType(unit) {
+    return /^(m|meter|meters|미터|cm|mm|km|kg|g|l|ml|리터)$/i.test(String(unit || "").trim())
+      ? "decimal"
+      : "integer";
+  }
+
+  function validQuantity(value, type, unit) {
+    const quantityType = type || inferQuantityType(unit);
+    return typeof value === "number"
+      && Number.isFinite(value)
+      && value > 0
+      && value <= 1000000
+      && (quantityType === "decimal" || (quantityType === "integer" && Number.isInteger(value)));
+  }
+
   function validate(backup) {
     const errors = [];
     if (!isRecord(backup)
@@ -81,10 +96,8 @@
           || !validRequiredText(item.category, 40)
           || !validRequiredText(item.unit, 20)
           || !validText(item.notes, 120, true)
-          || typeof item.quantity !== "number"
-          || !Number.isFinite(item.quantity)
-          || item.quantity <= 0
-          || item.quantity > 1000000) {
+          || !(item.quantity_type === undefined || ["integer", "decimal"].includes(item.quantity_type))
+          || !validQuantity(item.quantity, item.quantity_type, item.unit)) {
           errors.push(`${label}의 자재 ${itemIndex + 1} 항목이 올바르지 않습니다.`);
         }
       });
@@ -100,6 +113,7 @@
         || !validRequiredText(material.category, 40)
         || !validRequiredText(material.unit, 20)
         || !validText(material.notes, 120, true)
+        || !(material.quantity_type === undefined || ["integer", "decimal"].includes(material.quantity_type))
         || !validTimestamp(material.created_at)) {
         errors.push(`${label}의 필수 값 또는 규격이 올바르지 않습니다.`);
         return;

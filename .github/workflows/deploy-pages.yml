@@ -36,6 +36,7 @@ jobs:
           node --check js/auth.js
           node --check js/supabase-api.js
           node --check js/backup.js
+          node --check js/project-data.js
           node --test tests/*.test.cjs
 
       - name: Configure GitHub Pages

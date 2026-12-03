@@ -19,6 +19,7 @@
     <script src="js/auth.js" defer></script>
     <script src="js/supabase-api.js" defer></script>
     <script src="js/backup.js" defer></script>
+    <script src="js/project-data.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -306,7 +307,7 @@
               </label>
               <label class="text-field quantity-field">
                 <span>수량</span>
-                <input id="material-quantity" type="number" min="0.01" step="0.01" value="1" inputmode="decimal" />
+                <input id="material-quantity" type="number" min="1" step="1" value="1" inputmode="numeric" />
               </label>
               <button class="button button-secondary add-material-button" id="add-material-button" type="button" disabled>준비서에 추가</button>
             </div>
@@ -336,6 +337,13 @@
                   <input id="catalog-unit" type="text" maxlength="20" placeholder="개, 세트, 롤" value="개" required />
                 </label>
               </div>
+              <label class="text-field">
+                <span>수량 입력 방식</span>
+                <select id="catalog-quantity-type">
+                  <option value="integer">정수 수량</option>
+                  <option value="decimal">소수점 수량</option>
+                </select>
+              </label>
               <label class="text-field">
                 <span>규격 / 메모 <small>선택</small></span>
                 <input id="catalog-notes" type="text" maxlength="120" placeholder="예: 4K 지원, 예비용" />
@@ -371,20 +379,31 @@
           <div class="project-filter-fields">
             <label class="text-field">
               <span>행사 날짜 필터</span>
-              <select id="project-date-filter">
-                <option value="">전체 날짜</option>
-              </select>
+              <input id="project-date-filter" type="date" />
             </label>
             <label class="text-field">
               <span>담당자 필터</span>
-              <select id="project-contact-filter">
-                <option value="">전체 담당자</option>
-              </select>
+              <input id="project-contact-filter" type="search" placeholder="담당자 이름" autocomplete="off" />
             </label>
           </div>
         </div>
         <p class="project-results-count" id="project-results-count" aria-live="polite"></p>
         <div class="project-browser-list" id="project-browser-list"></div>
+        <div class="project-pagination">
+          <button class="button button-secondary" id="load-more-projects" type="button" hidden>더 불러오기</button>
+        </div>
+      </dialog>
+
+      <dialog class="project-dialog project-history-dialog" id="project-history-dialog" aria-labelledby="project-history-title">
+        <div class="project-dialog-header">
+          <div>
+            <p class="eyebrow">PROJECT CHANGE HISTORY</p>
+            <h2 id="project-history-title">프로젝트 변경 이력</h2>
+            <p id="project-history-description"></p>
+          </div>
+          <button class="dialog-close" id="close-project-history" type="button" aria-label="이력 창 닫기">×</button>
+        </div>
+        <div class="project-history-list" id="project-history-list" aria-live="polite"></div>
       </dialog>
 
       <section class="print-sheet" id="print-sheet" aria-labelledby="print-title">

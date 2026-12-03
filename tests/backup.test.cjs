@@ -83,3 +83,21 @@ test("rejects unsupported backup versions and invalid calendar dates", () => {
   invalidExportTimestamp.exportedAt = "yesterday";
   assert.equal(window.Backup.validate(invalidExportTimestamp).valid, false);
 });
+
+test("validates quantities against per-material precision while accepting older backups", () => {
+  const legacy = validBackup();
+  assert.equal(window.Backup.validate(legacy).valid, true);
+
+  const decimal = validBackup();
+  decimal.projects[0].materials[0].quantity = 1.5;
+  decimal.projects[0].materials[0].unit = "m";
+  assert.equal(window.Backup.validate(decimal).valid, true);
+
+  const invalidInteger = validBackup();
+  invalidInteger.projects[0].materials[0].quantity = 1.5;
+  assert.equal(window.Backup.validate(invalidInteger).valid, false);
+
+  const invalidType = validBackup();
+  invalidType.materials[0].quantity_type = "fractional";
+  assert.equal(window.Backup.validate(invalidType).valid, false);
+});

@@ -1272,6 +1272,8 @@ p {
 .project-result-actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 5px;
 }
 
@@ -1279,6 +1281,74 @@ p {
   min-height: 30px;
   padding: 0 9px;
   font-size: 9px;
+}
+
+.project-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 0 25px 20px;
+}
+
+.project-history-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.project-history-list {
+  display: grid;
+  max-height: min(65vh, 620px);
+  gap: 10px;
+  overflow: auto;
+  padding: 0 25px 22px;
+}
+
+.project-history-entry {
+  display: grid;
+  gap: 8px;
+  padding: 13px;
+  border: 1px solid #e8ebf2;
+  border-radius: 9px;
+}
+
+.project-history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: #2f3f5c;
+  font-size: 10px;
+}
+
+.project-history-heading time,
+.project-history-entry > p {
+  color: #8994a8;
+  font-size: 9px;
+}
+
+.project-history-entry > p {
+  margin: 0;
+}
+
+.project-history-entry details {
+  color: #56627a;
+  font-size: 9px;
+}
+
+.project-history-entry summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.project-history-entry pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: 9px;
+  border-radius: 6px;
+  background: #f7f8fb;
+  color: #49566e;
+  font-size: 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .catalog-item {
@@ -1623,6 +1693,12 @@ p {
   }
 
   .project-results-count {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .project-pagination,
+  .project-history-list {
     padding-right: 16px;
     padding-left: 16px;
   }

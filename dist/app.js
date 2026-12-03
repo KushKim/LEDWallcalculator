@@ -9,6 +9,7 @@ const addMaterialButton = document.querySelector("#add-material-button");
 const catalogForm = document.querySelector("#catalog-form");
 const catalogSubmitButton = document.querySelector("#catalog-submit");
 const catalogCancelButton = document.querySelector("#catalog-cancel");
+const catalogQuantityType = document.querySelector("#catalog-quantity-type");
 const loginForm = document.querySelector("#login-form");
 const logoutButton = document.querySelector("#logout-button");
 const dbStatus = document.querySelector("#db-status");
@@ -17,9 +18,13 @@ const accessScreen = document.querySelector("#access-screen");
 const appContent = document.querySelector("#app-content");
 const sessionLabel = document.querySelector("#session-label");
 const projectDialog = document.querySelector("#project-dialog");
+const projectHistoryDialog = document.querySelector("#project-history-dialog");
 const projectStatus = document.querySelector("#project-status");
 const activeProjectLabel = document.querySelector("#active-project-label");
 const reloadLatestButton = document.querySelector("#reload-latest-project");
+const loadMoreProjectsButton = document.querySelector("#load-more-projects");
+const projectHistoryList = document.querySelector("#project-history-list");
+const projectHistoryDescription = document.querySelector("#project-history-description");
 const projectSearchInput = document.querySelector("#project-search");
 const projectDateFilter = document.querySelector("#project-date-filter");
 const projectContactFilter = document.querySelector("#project-contact-filter");
@@ -52,6 +57,10 @@ let selectedMaterials = [];
 let editingMaterialId = null;
 let savedProjects = [];
 let deletedProjects = [];
+let savedProjectTotal = 0;
+let deletedProjectTotal = 0;
+let projectRequestSequence = 0;
+let projectLoading = false;
 let activeProjectId = null;
 let activeProjectVersion = null;
 let showingDeletedProjects = false;
@@ -62,6 +71,7 @@ let handlingExpiredSession = false;
 let supabaseRequest = async () => {
   throw new Error("Supabase 연결 모듈을 불러오지 못했습니다.");
 };
+const PROJECT_PAGE_SIZE = 30;
 
 if (window.AppApi) {
   supabaseRequest = window.AppApi.request;
@@ -215,20 +225,7 @@ function makeOption(label, value) {
 }
 
 function renderProjectFilters() {
-  const selectedDate = projectDateFilter.value;
-  const selectedContact = projectContactFilter.value;
-  const projects = showingDeletedProjects ? deletedProjects : savedProjects;
-  const dates = [...new Set(projects.map((project) => project.event_date).filter(Boolean))].sort();
-  const contacts = [...new Set(projects.map((project) => project.contact_name?.trim()).filter(Boolean))]
-    .sort((left, right) => left.localeCompare(right, "ko"));
-
-  projectDateFilter.replaceChildren(makeOption("전체 날짜", ""));
-  dates.forEach((date) => projectDateFilter.append(makeOption(date, date)));
-  if (dates.includes(selectedDate)) projectDateFilter.value = selectedDate;
-
-  projectContactFilter.replaceChildren(makeOption("전체 담당자", ""));
-  contacts.forEach((contact) => projectContactFilter.append(makeOption(contact, contact)));
-  if (contacts.includes(selectedContact)) projectContactFilter.value = selectedContact;
+  projectListMode.textContent = showingDeletedProjects ? "삭제된 프로젝트" : "진행 중인 프로젝트";
 }
 
 function getFilteredMaterials() {
@@ -253,35 +250,31 @@ function renderMaterialFilters() {
 }
 
 function renderProjectList() {
-  const query = projectSearchInput.value.trim().toLocaleLowerCase("ko");
-  const date = projectDateFilter.value;
-  const contact = projectContactFilter.value;
   const source = showingDeletedProjects ? deletedProjects : savedProjects;
-  const projects = source.filter((project) => {
-    const searchable = [project.name, project.venue, project.contact_name]
-      .filter(Boolean)
-      .join(" ")
-      .toLocaleLowerCase("ko");
-    return (!query || searchable.includes(query))
-      && (!date || project.event_date === date)
-      && (!contact || project.contact_name === contact);
-  });
+  const total = showingDeletedProjects ? deletedProjectTotal : savedProjectTotal;
 
   deletedProjectsButton.textContent = showingDeletedProjects
     ? "진행 중인 프로젝트 보기"
     : "삭제된 프로젝트 보기";
   projectListMode.textContent = showingDeletedProjects ? "삭제된 프로젝트" : "진행 중인 프로젝트";
   projectBrowserList.replaceChildren();
-  document.querySelector("#project-results-count").textContent = `${formatNumber(projects.length)} / ${formatNumber(source.length)}개 프로젝트`;
-  if (projects.length === 0) {
+  document.querySelector("#project-results-count").textContent =
+    `${formatNumber(source.length)} / ${formatNumber(total)}개 프로젝트 표시`;
+  loadMoreProjectsButton.hidden = source.length >= total;
+  loadMoreProjectsButton.disabled = projectLoading;
+  if (source.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-note project-empty";
-    empty.textContent = source.length ? "검색 조건에 맞는 프로젝트가 없습니다." : "저장된 프로젝트가 없습니다.";
+    empty.textContent = projectLoading
+      ? "프로젝트를 불러오는 중입니다."
+      : projectSearchInput.value || projectDateFilter.value || projectContactFilter.value
+        ? "검색 조건에 맞는 프로젝트가 없습니다."
+        : "저장된 프로젝트가 없습니다.";
     projectBrowserList.append(empty);
     return;
   }
 
-  projects.forEach((project) => {
+  source.forEach((project) => {
     const card = document.createElement("article");
     card.className = "project-result-card";
     const detail = document.createElement("div");
@@ -328,16 +321,101 @@ function renderProjectList() {
         actions.append(deleteButton);
       }
     }
+    if (isAdmin()) {
+      const historyButton = document.createElement("button");
+      historyButton.className = "button button-secondary";
+      historyButton.type = "button";
+      historyButton.textContent = "이력";
+      historyButton.addEventListener("click", () => openProjectHistory(project));
+      actions.append(historyButton);
+    }
     card.append(detail, actions);
     projectBrowserList.append(card);
   });
 }
 
-function openProjectBrowser() {
+async function openProjectBrowser() {
   showingDeletedProjects = false;
   renderProjectFilters();
-  renderProjectList();
   projectDialog.showModal();
+  await loadProjects();
+}
+
+async function openProjectHistory(project) {
+  if (!isAdmin()) return;
+  projectHistoryDescription.textContent = `“${project.name}” 프로젝트 · 최근 변경 50건`;
+  projectHistoryList.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "empty-note";
+  loading.textContent = "변경 이력을 불러오는 중입니다.";
+  projectHistoryList.append(loading);
+  projectHistoryDialog.showModal();
+
+  try {
+    const records = await supabaseRequest(
+      `/rest/v1/project_history?select=id,changed_by_email,changed_at,changed_fields,before_data,after_data&project_id=eq.${encodeURIComponent(project.id)}&order=changed_at.desc&limit=50`,
+    );
+    if (!Array.isArray(records)) throw new Error("변경 이력 응답 형식이 올바르지 않습니다.");
+    projectHistoryList.replaceChildren();
+    if (records.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "empty-note";
+      empty.textContent = "저장된 변경 이력이 없습니다.";
+      projectHistoryList.append(empty);
+      return;
+    }
+
+    const labels = {
+      name: "프로젝트명",
+      venue: "장소",
+      event_date: "행사 날짜",
+      contact_name: "담당자",
+      wall_width: "월 가로",
+      wall_height: "월 세로",
+      panel_type: "패널 규격",
+      materials: "준비 자재",
+      deleted_at: "삭제 상태",
+      deleted_by: "삭제 담당자",
+    };
+    records.forEach((record) => {
+      const entry = document.createElement("article");
+      entry.className = "project-history-entry";
+      const heading = document.createElement("div");
+      heading.className = "project-history-heading";
+      const actor = document.createElement("strong");
+      actor.textContent = record.changed_by_email || "계정 정보 없음";
+      const timestamp = document.createElement("time");
+      timestamp.dateTime = record.changed_at;
+      timestamp.textContent = new Intl.DateTimeFormat("ko-KR", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(record.changed_at));
+      heading.append(actor, timestamp);
+
+      const fields = document.createElement("p");
+      fields.textContent = (record.changed_fields || []).map((field) => labels[field] || field).join(" · ");
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "변경 전 / 후 데이터 보기";
+      const before = document.createElement("pre");
+      before.textContent = JSON.stringify(record.before_data, null, 2) || "null";
+      const after = document.createElement("pre");
+      after.textContent = JSON.stringify(record.after_data, null, 2);
+      const beforeLabel = document.createElement("strong");
+      beforeLabel.textContent = "변경 전";
+      const afterLabel = document.createElement("strong");
+      afterLabel.textContent = "변경 후";
+      details.append(summary, beforeLabel, before, afterLabel, after);
+      entry.append(heading, fields, details);
+      projectHistoryList.append(entry);
+    });
+  } catch (error) {
+    projectHistoryList.replaceChildren();
+    const failure = document.createElement("p");
+    failure.className = "empty-note";
+    failure.textContent = `변경 이력을 불러오지 못했습니다: ${error.message}`;
+    projectHistoryList.append(failure);
+  }
 }
 
 function setProjectForm(project) {
@@ -353,18 +431,21 @@ function setProjectForm(project) {
     option.closest(".panel-option").classList.toggle("selected", option.checked);
   });
 
-  selectedMaterials = (Array.isArray(project.materials) ? project.materials : [])
-    .filter((item) => item && typeof item.name === "string" && Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0)
-    .map((item) => ({
+  selectedMaterials = (Array.isArray(project.materials) ? project.materials : []).map((entry) => {
+    const item = entry && typeof entry === "object" && !Array.isArray(entry) ? entry : {};
+    const unit = typeof item.unit === "string" ? item.unit : "";
+    return {
       material: {
         id: item.id ?? null,
-        name: item.name,
-        category: item.category || "기타",
-        unit: item.unit || "개",
-        notes: item.notes || null,
+        name: typeof item.name === "string" ? item.name : "[자재명 확인 필요]",
+        category: typeof item.category === "string" && item.category ? item.category : "기타",
+        unit,
+        notes: typeof item.notes === "string" ? item.notes : null,
+        quantity_type: item.quantity_type || window.ProjectData.inferQuantityType(unit),
       },
       quantity: Number(item.quantity),
-    }));
+    };
+  });
 
   updateProjectDetails();
   renderSelectedMaterials();
@@ -389,6 +470,25 @@ function getProjectPayload() {
     return null;
   }
 
+  const projectMaterials = selectedMaterials.map(({ material, quantity }) => ({
+    id: material.id,
+    name: material.name,
+    category: material.category,
+    unit: material.unit,
+    notes: material.notes,
+    quantity_type: material.quantity_type || window.ProjectData.inferQuantityType(material.unit),
+    quantity,
+  }));
+  const invalidMaterial = projectMaterials.find((item) => (
+    !item.name.trim()
+    || !item.unit.trim()
+    || !window.ProjectData.isValidQuantity(item.quantity, item.quantity_type)
+  ));
+  if (invalidMaterial) {
+    setProjectStatus(`${invalidMaterial.name || "자재"} 수량 또는 단위가 올바르지 않습니다`, "error");
+    return null;
+  }
+
   return {
     name,
     venue: document.querySelector("#venue").value.trim() || null,
@@ -397,50 +497,77 @@ function getProjectPayload() {
     wall_width: currentCalculation.wallWidth,
     wall_height: currentCalculation.wallHeight,
     panel_type: currentCalculation.panelType,
-    materials: selectedMaterials.map(({ material, quantity }) => ({
-      id: material.id,
-      name: material.name,
-      category: material.category,
-      unit: material.unit,
-      notes: material.notes,
-      quantity,
-    })),
+    materials: projectMaterials,
   };
 }
 
-async function loadProjects() {
+async function loadProjects({ append = false } = {}) {
+  if (!accessToken) return false;
+  if (showingDeletedProjects && !isAdmin()) return false;
+  const sequence = ++projectRequestSequence;
+  const target = showingDeletedProjects ? deletedProjects : savedProjects;
+  const offset = append ? target.length : 0;
+  projectLoading = true;
+  renderProjectList();
   setProjectStatus("프로젝트 목록 불러오는 중", "loading");
+
   try {
-    const records = await supabaseRequest(
-      "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by&deleted_at=is.null&order=updated_at.desc",
-    );
-    if (!Array.isArray(records)) {
+    const path = window.ProjectData.buildProjectQuery({
+      search: projectSearchInput.value,
+      date: projectDateFilter.value,
+      contact: projectContactFilter.value.trim(),
+      deleted: showingDeletedProjects,
+      offset,
+      limit: PROJECT_PAGE_SIZE,
+    });
+    const result = await supabaseRequest(path, { countExact: true, includeResponseMetadata: true });
+    if (sequence !== projectRequestSequence) return false;
+    if (!Array.isArray(result.data)) {
       throw new Error("DB에서 프로젝트 목록 형식이 올바르지 않습니다.");
     }
-    savedProjects = records;
-    deletedProjects = [];
+    const total = window.ProjectData.parseContentRange(result.headers.get("content-range"));
+    if (total === null) {
+      throw new Error("프로젝트 검색 결과 수를 확인할 수 없습니다. 데이터베이스 설정을 확인해 주세요.");
+    }
+    const nextProjects = append
+      ? [...target, ...result.data.filter((project) => !target.some((item) => item.id === project.id))]
+      : result.data;
+    if (showingDeletedProjects) {
+      deletedProjects = nextProjects;
+      deletedProjectTotal = total;
+    } else {
+      savedProjects = nextProjects;
+      savedProjectTotal = total;
+    }
     renderProjectFilters();
     renderProjectList();
-    setProjectStatus(`${formatNumber(savedProjects.length)}개 프로젝트 · 팀 공유`, "success");
+    setProjectStatus(
+      `${formatNumber(nextProjects.length)} / ${formatNumber(total)}개 프로젝트 · 최신 수정순`,
+      "success",
+    );
     return true;
   } catch (error) {
+    if (sequence !== projectRequestSequence) return false;
     setProjectStatus("프로젝트 목록을 불러오지 못했습니다", "error");
     setDbStatus(error.message, "error");
     return false;
+  } finally {
+    if (sequence === projectRequestSequence) {
+      projectLoading = false;
+      renderProjectList();
+    }
   }
 }
 
 async function loadDeletedProjects() {
-  if (!isAdmin()) return;
-  setProjectStatus("삭제된 프로젝트 불러오는 중", "loading");
-  const records = await supabaseRequest(
-    "/rest/v1/projects?select=id,name,venue,event_date,contact_name,wall_width,wall_height,panel_type,materials,created_at,updated_at,version,deleted_at,deleted_by&deleted_at=not.is.null&order=deleted_at.desc",
-  );
-  if (!Array.isArray(records)) {
-    throw new Error("삭제된 프로젝트 목록 형식이 올바르지 않습니다.");
-  }
-  deletedProjects = records;
-  setProjectStatus(`${formatNumber(deletedProjects.length)}개 삭제 프로젝트 · 관리자 복구 가능`, "success");
+  if (!isAdmin()) return false;
+  const previousMode = showingDeletedProjects;
+  showingDeletedProjects = true;
+  const loaded = await loadProjects();
+  showingDeletedProjects = previousMode;
+  renderProjectList();
+  if (!loaded) throw new Error("삭제된 프로젝트 목록을 새로고침하지 못했습니다.");
+  return loaded;
 }
 
 async function saveProject({ duplicateFrom = null } = {}) {
@@ -466,6 +593,21 @@ async function saveProject({ duplicateFrom = null } = {}) {
 
   if (duplicateFrom) {
     payload.name = `${duplicateFrom.name} (복사본)`.slice(0, 80);
+    const invalidMaterial = payload.materials.find((item) => (
+      !item
+      || typeof item.name !== "string"
+      || !item.name.trim()
+      || typeof item.unit !== "string"
+      || !item.unit.trim()
+      || !window.ProjectData.isValidQuantity(
+        Number(item.quantity),
+        item.quantity_type || window.ProjectData.inferQuantityType(item.unit),
+      )
+    ));
+    if (invalidMaterial) {
+      setProjectStatus("복사할 프로젝트에 올바르지 않은 자재 수량이 포함되어 있습니다", "error");
+      return;
+    }
   }
 
   const saveButton = document.querySelector("#save-project-button");
@@ -490,22 +632,19 @@ async function saveProject({ duplicateFrom = null } = {}) {
     }
 
     const project = saved[0];
-    if (shouldUpdate) {
-      savedProjects = savedProjects.map((item) => item.id === project.id ? project : item);
-    } else {
-      savedProjects.push(project);
-    }
-    savedProjects.sort((left, right) => String(right.updated_at).localeCompare(String(left.updated_at)));
+    const refreshed = await loadProjects();
     if (duplicateFrom) {
-      renderProjectFilters();
-      renderProjectList();
-      setProjectStatus(`“${project.name}” 프로젝트를 복사했습니다`, "success");
+      setProjectStatus(
+        refreshed ? `“${project.name}” 프로젝트를 복사했습니다` : "복사는 완료했지만 프로젝트 목록을 새로고침하지 못했습니다",
+        refreshed ? "success" : "error",
+      );
     } else {
       activeProjectId = project.id;
       setProjectForm(project);
-      renderProjectFilters();
-      renderProjectList();
-      setProjectStatus("프로젝트를 저장했습니다", "success");
+      setProjectStatus(
+        refreshed ? "프로젝트를 저장했습니다" : "저장은 완료했지만 프로젝트 목록을 새로고침하지 못했습니다",
+        refreshed ? "success" : "error",
+      );
     }
   } catch (error) {
     if (error.code === "PROJECT_CONFLICT") {
@@ -576,13 +715,11 @@ async function deleteProject(project) {
     if (!Array.isArray(deleted) || deleted.length !== 1) {
       throw new Error("프로젝트가 이미 변경되었거나 삭제되었습니다. 목록을 새로고침해 주세요.");
     }
-    savedProjects = savedProjects.filter((item) => item.id !== project.id);
-    deletedProjects.unshift(deleted[0]);
+    savedProjectTotal = Math.max(0, savedProjectTotal - 1);
     if (activeProjectId === project.id) {
       startNewProject();
     }
-    renderProjectFilters();
-    renderProjectList();
+    await loadProjects();
     setProjectStatus("프로젝트를 휴지통으로 이동했습니다", "success");
   } catch (error) {
     setProjectStatus("프로젝트를 삭제하지 못했습니다", "error");
@@ -602,11 +739,8 @@ async function restoreProject(project) {
     if (!Array.isArray(restored) || restored.length !== 1) {
       throw new Error("프로젝트를 복구하지 못했습니다. 목록을 새로고침해 주세요.");
     }
-    deletedProjects = deletedProjects.filter((item) => item.id !== project.id);
-    savedProjects.unshift(restored[0]);
-    savedProjects.sort((left, right) => String(right.updated_at).localeCompare(String(left.updated_at)));
-    renderProjectFilters();
-    renderProjectList();
+    deletedProjectTotal = Math.max(0, deletedProjectTotal - 1);
+    await loadProjects();
     setProjectStatus(`“${project.name}” 프로젝트를 복구했습니다`, "success");
   } catch (error) {
     setProjectStatus("프로젝트를 복구하지 못했습니다", "error");
@@ -794,8 +928,20 @@ function renderMaterialSelection() {
   } else {
     catalogSelect.value = "";
   }
+  updateMaterialQuantityInput();
   catalogSelect.disabled = accessToken === null || filteredMaterials.length === 0;
   addMaterialButton.disabled = catalogSelect.disabled;
+}
+
+function updateMaterialQuantityInput() {
+  const material = catalogMaterials.find((item) => item.id === catalogSelect.value);
+  const quantityType = material?.quantity_type || window.ProjectData.inferQuantityType(material?.unit);
+  materialQuantityInput.step = quantityType === "decimal" ? "any" : "1";
+  materialQuantityInput.min = quantityType === "decimal" ? "0.01" : "1";
+  materialQuantityInput.inputMode = quantityType === "decimal" ? "decimal" : "numeric";
+  if (quantityType === "integer" && !Number.isInteger(Number(materialQuantityInput.value))) {
+    materialQuantityInput.value = "1";
+  }
 }
 
 function renderCatalogMaterials() {
@@ -837,6 +983,7 @@ function renderCatalogMaterials() {
       document.querySelector("#catalog-category").value = material.category;
       document.querySelector("#catalog-unit").value = material.unit;
       document.querySelector("#catalog-notes").value = material.notes || "";
+      catalogQuantityType.value = material.quantity_type || window.ProjectData.inferQuantityType(material.unit);
       catalogSubmitButton.textContent = "수정 내용 저장";
       catalogCancelButton.hidden = false;
       setDbStatus(`${material.name} 수정 중`, "loading");
@@ -890,6 +1037,7 @@ function resetCatalogForm() {
   catalogForm.reset();
   document.querySelector("#catalog-category").value = "기타";
   document.querySelector("#catalog-unit").value = "개";
+  catalogQuantityType.value = "integer";
   catalogSubmitButton.textContent = "DB에 자재 저장";
   catalogCancelButton.hidden = true;
 }
@@ -910,7 +1058,8 @@ function renderSelectedMaterials() {
     const item = document.createElement("div");
     item.className = "selected-material";
     const description = document.createElement("span");
-    description.textContent = `${material.name} · ${formatNumber(quantity)} ${material.unit}`;
+    const validQuantity = window.ProjectData.isValidQuantity(quantity, material.quantity_type);
+    description.textContent = `${material.name} · ${formatNumber(quantity)} ${material.unit}${validQuantity && material.unit ? "" : " · 수량 확인 필요"}`;
     const removeButton = document.createElement("button");
     removeButton.className = "remove-material";
     removeButton.type = "button";
@@ -932,6 +1081,7 @@ function updateAuthControls(isAuthenticated) {
   document.querySelector("#login-button").disabled = isAuthenticated || !isSupabaseConfigured();
   logoutButton.hidden = !isAuthenticated;
   catalogSubmitButton.disabled = !isAuthenticated || !isAdmin();
+  catalogQuantityType.disabled = !isAdmin();
   document.querySelector("#catalog-name").disabled = !isAdmin();
   document.querySelector("#catalog-category").disabled = !isAdmin();
   document.querySelector("#catalog-unit").disabled = !isAdmin();
@@ -946,7 +1096,7 @@ async function loadCatalog() {
   setDbStatus("DB 자재 불러오는 중", "loading");
   try {
     const records = await supabaseRequest(
-      "/rest/v1/materials?select=id,name,category,unit,notes,created_at&order=category.asc,name.asc",
+      "/rest/v1/materials?select=id,name,category,unit,notes,quantity_type,created_at&order=category.asc,name.asc",
     );
     if (!Array.isArray(records)) {
       throw new Error("DB에서 자재 목록 형식이 올바르지 않습니다.");
@@ -1002,13 +1152,34 @@ async function handleCatalogSubmit(event) {
     name: document.querySelector("#catalog-name").value.trim(),
     category: document.querySelector("#catalog-category").value.trim() || "기타",
     unit: document.querySelector("#catalog-unit").value.trim(),
+    quantity_type: catalogQuantityType.value,
     notes: document.querySelector("#catalog-notes").value.trim() || null,
   };
+  const nameInput = document.querySelector("#catalog-name");
+  const unitInput = document.querySelector("#catalog-unit");
+  nameInput.setCustomValidity(material.name ? "" : "자재명을 입력해 주세요.");
+  unitInput.setCustomValidity(material.unit ? "" : "단위를 입력해 주세요.");
+  if (!material.name || !material.unit || !["integer", "decimal"].includes(material.quantity_type)) {
+    setDbStatus("자재명, 단위와 수량 입력 방식을 확인해 주세요", "error");
+    (material.name ? unitInput : nameInput).reportValidity();
+    submitButton.disabled = false;
+    return;
+  }
+  const normalizedName = material.name.toLocaleLowerCase("ko").replace(/\s+/g, " ");
+  const duplicate = catalogMaterials.find((item) => (
+    item.id !== materialId
+    && item.name.toLocaleLowerCase("ko").replace(/\s+/g, " ") === normalizedName
+  ));
+  if (duplicate && !window.confirm(`“${duplicate.name}” 자재와 이름이 같습니다. 중복으로 저장할까요?`)) {
+    setDbStatus("자재 저장을 취소했습니다", "neutral");
+    submitButton.disabled = false;
+    return;
+  }
 
   try {
     const path = isEditing
-      ? `/rest/v1/materials?id=eq.${encodeURIComponent(materialId)}&select=id,name,category,unit,notes,created_at`
-      : "/rest/v1/materials?select=id,name,category,unit,notes,created_at";
+      ? `/rest/v1/materials?id=eq.${encodeURIComponent(materialId)}&select=id,name,category,unit,notes,quantity_type,created_at`
+      : "/rest/v1/materials?select=id,name,category,unit,notes,quantity_type,created_at";
     const saved = await supabaseRequest(path, {
       method: isEditing ? "PATCH" : "POST",
       body: material,
@@ -1214,22 +1385,35 @@ async function handleBackupFileChange() {
 function addSelectedMaterial() {
   const material = catalogMaterials.find((item) => item.id === catalogSelect.value);
   const quantity = Number(materialQuantityInput.value);
+  const quantityType = material?.quantity_type || window.ProjectData.inferQuantityType(material?.unit);
   if (!material) {
     setDbStatus("준비서에 추가할 자재를 선택하세요", "error");
     return;
   }
-  if (!Number.isFinite(quantity) || quantity <= 0) {
-    materialQuantityInput.setCustomValidity("0보다 큰 수량을 입력해 주세요.");
+  if (!window.ProjectData.isValidQuantity(quantity, quantityType)) {
+    materialQuantityInput.setCustomValidity(
+      quantityType === "integer"
+        ? "1 이상의 정수 수량을 입력해 주세요. 최대 수량은 1,000,000입니다."
+        : "0보다 크고 1,000,000 이하인 수량을 입력해 주세요.",
+    );
     materialQuantityInput.reportValidity();
     materialQuantityInput.setCustomValidity("");
     return;
   }
 
   const existing = selectedMaterials.find((item) => item.material.id === material.id);
+  const newQuantity = (existing?.quantity || 0) + quantity;
+  if (!window.ProjectData.isValidQuantity(newQuantity, quantityType)) {
+    setDbStatus("합산 수량이 단위 규칙을 초과합니다", "error");
+    return;
+  }
+  if (newQuantity > 10000 && !window.confirm(`${formatNumber(newQuantity)} ${material.unit}은 많은 수량입니다. 계속 추가할까요?`)) {
+    return;
+  }
   if (existing) {
-    existing.quantity += quantity;
+    existing.quantity = newQuantity;
   } else {
-    selectedMaterials.push({ material, quantity });
+    selectedMaterials.push({ material: { ...material, quantity_type: quantityType }, quantity });
   }
   renderSelectedMaterials();
   renderPackingList();
@@ -1238,6 +1422,7 @@ function addSelectedMaterial() {
 }
 
 function clearAuthenticatedState(message = "로그아웃했습니다") {
+  window.clearTimeout(projectSearchTimer);
   accessToken = null;
   currentUser = null;
   currentRole = null;
@@ -1247,6 +1432,10 @@ function clearAuthenticatedState(message = "로그아웃했습니다") {
   selectedMaterials = [];
   savedProjects = [];
   deletedProjects = [];
+  savedProjectTotal = 0;
+  deletedProjectTotal = 0;
+  projectRequestSequence += 1;
+  projectLoading = false;
   roleUserList.replaceChildren();
   activeProjectId = null;
   activeProjectVersion = null;
@@ -1300,6 +1489,9 @@ async function applyAuthSession(session) {
     catalogMaterials = [];
     savedProjects = [];
     deletedProjects = [];
+    savedProjectTotal = 0;
+    deletedProjectTotal = 0;
+    projectRequestSequence += 1;
     roleUserList.replaceChildren();
     selectedMaterials = [];
     activeProjectId = null;
@@ -1408,23 +1600,16 @@ logoutButton.addEventListener("click", handleLogout);
 catalogForm.addEventListener("submit", handleCatalogSubmit);
 catalogCancelButton.addEventListener("click", resetCatalogForm);
 addMaterialButton.addEventListener("click", addSelectedMaterial);
+document.querySelector("#catalog-unit").addEventListener("change", (event) => {
+  catalogQuantityType.value = window.ProjectData.inferQuantityType(event.currentTarget.value);
+});
 document.querySelector("#new-project-button").addEventListener("click", startNewProject);
 document.querySelector("#open-project-browser-button").addEventListener("click", openProjectBrowser);
 document.querySelector("#save-project-button").addEventListener("click", () => saveProject());
 reloadLatestButton.addEventListener("click", reloadLatestProject);
 deletedProjectsButton.addEventListener("click", async () => {
   showingDeletedProjects = !showingDeletedProjects;
-  if (showingDeletedProjects) {
-    try {
-      await loadDeletedProjects();
-    } catch (error) {
-      showingDeletedProjects = false;
-      setProjectStatus("삭제된 프로젝트를 불러오지 못했습니다", "error");
-      setDbStatus(error.message, "error");
-    }
-  }
-  renderProjectFilters();
-  renderProjectList();
+  await loadProjects();
 });
 exportBackupButton.addEventListener("click", async () => {
   try {
@@ -1440,9 +1625,24 @@ document.querySelector("#close-project-dialog").addEventListener("click", () => 
 projectDialog.addEventListener("click", (event) => {
   if (event.target === projectDialog) projectDialog.close();
 });
-projectSearchInput.addEventListener("input", renderProjectList);
-projectDateFilter.addEventListener("change", renderProjectList);
-projectContactFilter.addEventListener("change", renderProjectList);
+document.querySelector("#close-project-history").addEventListener("click", () => projectHistoryDialog.close());
+projectHistoryDialog.addEventListener("click", (event) => {
+  if (event.target === projectHistoryDialog) projectHistoryDialog.close();
+});
+let projectSearchTimer = null;
+function refreshProjectSearch() {
+  window.clearTimeout(projectSearchTimer);
+  projectSearchTimer = window.setTimeout(() => {
+    savedProjects = [];
+    deletedProjects = [];
+    void loadProjects();
+  }, 250);
+}
+projectSearchInput.addEventListener("input", refreshProjectSearch);
+projectDateFilter.addEventListener("change", refreshProjectSearch);
+projectContactFilter.addEventListener("input", refreshProjectSearch);
+loadMoreProjectsButton.addEventListener("click", () => loadProjects({ append: true }));
+catalogSelect.addEventListener("change", updateMaterialQuantityInput);
 materialSearchInput.addEventListener("input", () => {
   renderMaterialSelection();
   renderCatalogMaterials();

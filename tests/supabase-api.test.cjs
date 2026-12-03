@@ -21,6 +21,7 @@ function response(status, body = null) {
     status,
     ok: status >= 200 && status < 300,
     text: async () => body === null ? "" : JSON.stringify(body),
+    headers: new Headers({ "content-range": "0-0/1" }),
   };
 }
 
@@ -146,4 +147,28 @@ test("classifies fetch failures as network errors", async () => {
     assert.equal(error.status, 0);
     return true;
   });
+});
+
+test("requests exact counts and returns response headers for paginated data", async () => {
+  const createApi = createApiFactory();
+  let preferHeader;
+  const api = createApi({
+    supabaseUrl: "https://example.supabase.co",
+    anonKey: "public-key",
+    getAccessToken: async () => "valid-token",
+    refreshAccessToken: async () => null,
+    onAuthExpired: () => {},
+    fetchImpl: async (_url, options) => {
+      preferHeader = options.headers.Prefer;
+      return response(200, [{ id: 1 }]);
+    },
+  });
+
+  const result = await api.request("/rest/v1/projects?limit=30", {
+    countExact: true,
+    includeResponseMetadata: true,
+  });
+  assert.equal(preferHeader, "count=exact");
+  assert.equal(result.data.length, 1);
+  assert.equal(result.headers.get("content-range"), "0-0/1");
 });
