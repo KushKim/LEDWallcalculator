@@ -240,19 +240,16 @@
               </div>
               <div class="connection-diagram-grid">
                 <figure class="connection-diagram">
-                  <figcaption><strong>데이터 연결</strong><span>파랑 · 신호 진행 방향</span></figcaption>
+                  <figcaption>
+                    <strong>데이터·전원 통합 연결도</strong>
+                    <span><i class="diagram-legend-data"></i>데이터 진행 방향 · <i class="diagram-legend-power"></i>전원 연결·인입</span>
+                  </figcaption>
                   <div class="connection-diagram-scroll">
-                    <svg id="data-connection-diagram" aria-label="LED 패널 데이터 연결도"></svg>
-                  </div>
-                </figure>
-                <figure class="connection-diagram">
-                  <figcaption><strong>전원 연결</strong><span>주황 · 전원 인입 위치</span></figcaption>
-                  <div class="connection-diagram-scroll">
-                    <svg id="power-connection-diagram" aria-label="LED 패널 전원 연결도"></svg>
+                    <svg id="combined-connection-diagram" aria-label="LED 패널 데이터 및 전원 통합 연결도"></svg>
                   </div>
                 </figure>
               </div>
-              <p class="safety-notice">연결도는 배선 수량과 배치 이해를 돕는 개략도이며 실제 연결 설계가 아닙니다. 제조사 배선 지침과 현장 전기 담당자의 설계를 따르세요.</p>
+              <p class="safety-notice">인입선은 입력한 총 수량을 패널 경로에 균등 배치한 예시입니다. 패널당 2개를 연결한다면 패널 수 × 2로 입력하세요. 연결도는 개략도이며 실제 배선 설계를 대체하지 않습니다.</p>
             </section>
           </div>
         </section>
@@ -357,7 +354,7 @@
               <label class="text-field"><span>패널 연결 방식</span><select id="wiring-method"><option value="horizontal">가로 방향</option><option value="vertical">세로 방향</option><option value="zigzag">지그재그</option><option value="custom">사용자 지정</option></select></label>
               <label class="text-field"><span>사용자 지정 연결 수</span><input id="wiring-custom-count" type="number" min="0" max="1000000" step="1" value="0" /></label>
               <label class="text-field"><span>컨트롤러 연결 장선</span><input id="controller-lead-count" type="number" min="0" max="1000000" step="1" /></label>
-              <label class="text-field"><span>전원 인입선</span><input id="power-infeed-count" type="number" min="0" max="1000000" step="1" /></label>
+              <label class="text-field"><span>전원 인입선 <small>총 수량 · 패널당 2개면 패널 수 × 2</small></span><input id="power-infeed-count" type="number" min="0" max="1000000" step="1" /></label>
               <label class="text-field"><span>데이터 예비율 (%)</span><input id="data-spare-percent" type="number" min="0" max="100" step="1" value="0" /></label>
               <label class="text-field"><span>전원 예비율 (%)</span><input id="power-spare-percent" type="number" min="0" max="100" step="1" value="0" /></label>
               <label class="text-field"><span>신호 시작 위치</span><select id="signal-start"><option value="top-left">왼쪽 위</option><option value="top-right">오른쪽 위</option><option value="bottom-left">왼쪽 아래</option><option value="bottom-right">오른쪽 아래</option></select></label>
@@ -614,19 +611,10 @@
           <canvas class="print-checkerboard" id="print-checkerboard" role="img" aria-label="인쇄용 LED 캐비닛 배치도"></canvas>
         </section>
 
-        <section class="print-connection-diagrams" aria-label="패널 데이터 및 전원 연결도">
-          <h2>패널 연결도</h2>
-          <div class="print-connection-grid">
-            <figure>
-              <figcaption>데이터 연결 (파랑)</figcaption>
-              <svg id="print-data-connection-diagram" aria-label="인쇄용 LED 패널 데이터 연결도"></svg>
-            </figure>
-            <figure>
-              <figcaption>전원 연결 (주황)</figcaption>
-              <svg id="print-power-connection-diagram" aria-label="인쇄용 LED 패널 전원 연결도"></svg>
-            </figure>
-          </div>
-          <small>개략도이며 실제 연결 설계가 아닙니다. 제조사 지침 및 현장 전기 설계를 따르세요.</small>
+        <section class="print-connection-diagrams" aria-label="패널 데이터 및 전원 통합 연결도">
+          <h2>패널 데이터·전원 통합 연결도</h2>
+          <svg id="print-combined-connection-diagram" aria-label="인쇄용 LED 패널 데이터 및 전원 통합 연결도"></svg>
+          <small>파랑은 데이터 경로, 주황은 전원 점퍼와 입력선 예시입니다. 개략도이므로 실제 배선은 제조사 지침과 현장 전기 설계를 따르세요.</small>
         </section>
 
         <div class="print-list-heading">

@@ -891,8 +891,7 @@ p {
 
 .connection-diagram-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .connection-diagram {
@@ -916,6 +915,27 @@ p {
 
 .connection-diagram figcaption strong {
   color: #33405a;
+}
+
+.connection-diagram figcaption span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.connection-diagram figcaption i {
+  display: inline-block;
+  width: 15px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.diagram-legend-data {
+  background: #3974d8;
+}
+
+.diagram-legend-power {
+  background: repeating-linear-gradient(90deg, #e48635 0 4px, transparent 4px 6px);
 }
 
 .connection-diagram-scroll {
@@ -945,6 +965,7 @@ p {
 .diagram-edge-power {
   stroke: #e48635;
   stroke-width: 3;
+  stroke-dasharray: 4 2;
 }
 
 .diagram-arrow-data {
@@ -1886,25 +1907,7 @@ p {
   font-size: 9pt;
 }
 
-.print-connection-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.print-connection-grid figure {
-  min-width: 0;
-  margin: 0;
-}
-
-.print-connection-grid figcaption {
-  margin-bottom: 4px;
-  color: #52617b;
-  font-size: 7pt;
-  font-weight: 700;
-}
-
-.print-connection-grid svg {
+.print-connection-diagrams svg {
   display: block;
   width: 100%;
   max-height: 35mm;
@@ -2082,10 +2085,6 @@ p {
 
   .connection-diagram-grid {
     grid-template-columns: 1fr;
-  }
-
-  .print-connection-grid {
-    gap: 5px;
   }
 
   .print-preview-paper .print-checkerboard {

@@ -226,20 +226,12 @@ function renderConnectionDiagrams() {
   const feedCountValue = document.querySelector("#power-infeed-count").value;
   const feedCount = feedCountValue === "" ? 0 : Number(feedCountValue);
   window.PanelDiagram.render(
-    document.querySelector("#data-connection-diagram"),
-    { ...options, kind: "data" },
+    document.querySelector("#combined-connection-diagram"),
+    { ...options, feedCount },
   );
   window.PanelDiagram.render(
-    document.querySelector("#power-connection-diagram"),
-    { ...options, kind: "power", feedCount },
-  );
-  window.PanelDiagram.render(
-    document.querySelector("#print-data-connection-diagram"),
-    { ...options, kind: "data" },
-  );
-  window.PanelDiagram.render(
-    document.querySelector("#print-power-connection-diagram"),
-    { ...options, kind: "power", feedCount },
+    document.querySelector("#print-combined-connection-diagram"),
+    { ...options, feedCount },
   );
 }
 

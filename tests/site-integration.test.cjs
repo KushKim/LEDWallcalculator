@@ -25,10 +25,9 @@ test("provides unique element IDs and loads required modules before the app", ()
   assert.ok(scripts.indexOf("js/roles.js") < scripts.indexOf("app.js"));
   assert.ok(scripts.indexOf("js/panel-diagram.js") < scripts.indexOf("app.js"));
   assert.ok(scripts.indexOf("js/utils.js") < scripts.indexOf("app.js"));
-  assert.match(html, /id="data-connection-diagram"/);
-  assert.match(html, /id="power-connection-diagram"/);
-  assert.match(html, /id="print-data-connection-diagram"/);
-  assert.match(html, /id="print-power-connection-diagram"/);
+  assert.match(html, /id="combined-connection-diagram"/);
+  assert.match(html, /id="print-combined-connection-diagram"/);
+  assert.match(html, /패널당 2개면 패널 수 × 2/);
 });
 
 test("uses the calculated panel dimensions when drawing the checkerboard", () => {

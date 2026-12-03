@@ -71,6 +71,17 @@
     return { tooLarge: false, edges, order };
   }
 
+  function distributeFeedCount(order, feedCount) {
+    if (!Array.isArray(order) || order.length === 0
+      || !Number.isSafeInteger(feedCount) || feedCount < 0) {
+      return null;
+    }
+    return order.map((_, index) => (
+      Math.round((index + 1) * feedCount / order.length)
+      - Math.round(index * feedCount / order.length)
+    ));
+  }
+
   function createElement(name, attributes = {}, text = "") {
     const element = document.createElementNS(SVG_NS, name);
     Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
@@ -94,12 +105,11 @@
     method,
     startPosition = "top-left",
     routing = "linear",
-    kind = "data",
     feedCount = 0,
   }) {
     svg.replaceChildren();
     svg.setAttribute("role", "img");
-    const label = kind === "power" ? "LED 패널 전원 연결도" : "LED 패널 데이터 연결도";
+    const label = "LED 패널 데이터·전원 통합 연결도";
     svg.setAttribute("aria-label", label);
 
     const connections = buildConnections({ columns, rows, method, startPosition, routing });
@@ -120,30 +130,12 @@
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
 
     const title = createElement("title", {}, label);
-    const description = kind === "power"
-      ? "선택한 배선 방식의 패널 간 전원 점퍼와 참고용 전원 인입 위치입니다."
-      : "선택한 배선 방식과 신호 시작 위치를 기준으로 패널 간 데이터 점퍼를 표시합니다.";
+    const description = "파란색 실선과 화살표는 데이터 연결 방향, 주황색 점선은 전원 점퍼, 주황색 원과 선은 입력 수량에 따라 균등 배치한 전원 인입 예시입니다.";
     svg.append(title, createElement("desc", {}, description));
-
-    const markerId = `${svg.id || kind}-arrow`;
-    const marker = createElement("marker", {
-      id: markerId,
-      viewBox: "0 0 10 10",
-      refX: 8,
-      refY: 5,
-      markerWidth: 5,
-      markerHeight: 5,
-      orient: "auto-start-reverse",
-    });
-    marker.append(createElement("path", { d: "M 0 0 L 10 5 L 0 10 z", class: `diagram-arrow-${kind}` }));
-    const defs = createElement("defs");
-    defs.append(marker);
-    svg.append(defs);
 
     const xFor = (column) => MARGIN_X + column * CELL_WIDTH + CELL_WIDTH / 2;
     const yFor = (row) => MARGIN_Y + row * CELL_HEIGHT + CELL_HEIGHT / 2;
-    const lineClass = kind === "power" ? "diagram-edge diagram-edge-power" : "diagram-edge diagram-edge-data";
-    connections.edges.forEach(({ from, to }) => {
+    function appendEdge({ from, to }, kind) {
       let x1 = xFor(from.column);
       let y1 = yFor(from.row);
       let x2 = xFor(to.column);
@@ -157,12 +149,70 @@
         y1 += direction * (PANEL_HEIGHT / 2);
         y2 -= direction * (PANEL_HEIGHT / 2);
       }
+      if (from.row === to.row) {
+        y1 += kind === "power" ? -2 : 2;
+        y2 += kind === "power" ? -2 : 2;
+      } else {
+        x1 += kind === "power" ? -2 : 2;
+        x2 += kind === "power" ? -2 : 2;
+      }
       svg.append(createElement("line", {
         x1, y1, x2, y2,
-        class: lineClass,
-        ...(kind === "data" ? { "marker-end": `url(#${markerId})` } : {}),
+        class: kind === "power" ? "diagram-edge diagram-edge-power" : "diagram-edge diagram-edge-data",
       }));
+      if (kind === "data") {
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        const directionX = (x2 - x1) / length;
+        const directionY = (y2 - y1) / length;
+        const baseX = x2 - directionX * 5;
+        const baseY = y2 - directionY * 5;
+        const perpendicularX = -directionY * 2.5;
+        const perpendicularY = directionX * 2.5;
+        svg.append(createElement("path", {
+          d: `M ${x2} ${y2} L ${baseX + perpendicularX} ${baseY + perpendicularY} L ${baseX - perpendicularX} ${baseY - perpendicularY} Z`,
+          class: "diagram-arrow-data",
+        }));
+      }
+    }
+    connections.edges.forEach((edge) => {
+      appendEdge(edge, "power");
+      appendEdge(edge, "data");
     });
+
+    const feedCounts = distributeFeedCount(connections.order, feedCount);
+    if (feedCounts) {
+      feedCounts.forEach((feedsAtPanel, panelIndex) => {
+        if (feedsAtPanel < 1) return;
+        const panel = connections.order[panelIndex];
+        const centerX = xFor(panel.column);
+        const panelTop = yFor(panel.row) - PANEL_HEIGHT / 2;
+        const visibleFeeds = Math.min(feedsAtPanel, 4);
+        const spacing = 6;
+        for (let feed = 0; feed < visibleFeeds; feed += 1) {
+          const x = centerX + (feed - (visibleFeeds - 1) / 2) * spacing;
+          svg.append(createElement("line", {
+            x1: x,
+            y1: panelTop - 9,
+            x2: x,
+            y2: panelTop,
+            class: "diagram-feed-line",
+          }));
+          svg.append(createElement("circle", {
+            cx: x,
+            cy: panelTop - 12,
+            r: 2.5,
+            class: "diagram-feed-marker",
+          }));
+        }
+        if (feedsAtPanel > visibleFeeds) {
+          svg.append(createElement("text", {
+            x: centerX + 14,
+            y: panelTop - 9,
+            class: "diagram-feed-count",
+          }, `×${feedsAtPanel}`));
+        }
+      });
+    }
 
     const panelIndexes = new Map(connections.order.map((panel, index) => [`${panel.column},${panel.row}`, index + 1]));
     const panelGroup = createElement("g", { class: "diagram-panels" });
@@ -187,43 +237,6 @@
     });
     svg.append(panelGroup);
 
-    if (kind === "power" && Number.isInteger(feedCount) && feedCount > 0) {
-      const feedLocations = new Map();
-      for (let index = 0; index < feedCount; index += 1) {
-        const panelIndex = Math.min(
-          connections.order.length - 1,
-          Math.floor(((index + 0.5) * connections.order.length) / feedCount),
-        );
-        feedLocations.set(panelIndex, (feedLocations.get(panelIndex) || 0) + 1);
-      }
-      feedLocations.forEach((feedsAtPanel, panelIndex) => {
-        const panel = connections.order[panelIndex];
-        const x = xFor(panel.column);
-        const y = yFor(panel.row) - PANEL_HEIGHT / 2;
-        svg.append(createElement("line", {
-          x1: x,
-          y1: y - 10,
-          x2: x,
-          y2: y,
-          class: "diagram-feed-line",
-        }));
-        svg.append(createElement("circle", {
-          cx: x,
-          cy: y - 13,
-          r: 7,
-          class: "diagram-feed-marker",
-        }));
-        if (feedsAtPanel > 1) {
-          svg.append(createElement("text", {
-            x,
-            y: y - 10,
-            "text-anchor": "middle",
-            class: "diagram-feed-count",
-          }, String(feedsAtPanel)));
-        }
-      });
-    }
-
     if (method === "custom") {
       svg.append(createElement("text", {
         x: width / 2,
@@ -234,5 +247,5 @@
     }
   }
 
-  window.PanelDiagram = { buildConnections, render };
+  window.PanelDiagram = { buildConnections, distributeFeedCount, render };
 })();
