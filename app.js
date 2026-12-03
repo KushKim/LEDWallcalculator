@@ -1622,7 +1622,7 @@ function updateCalculator() {
   document.querySelector("#print-pixel-count").textContent = formatNumber(currentCalculation.pixelCount);
   document.querySelector("#print-box-count").textContent = `${formatNumber(boxCount)}박스 · 박스당 ${BOX_CAPACITY}장`;
 
-  updateCheckerboard(columns, rows, panelWidth / panelHeight);
+  updateCheckerboard(columns, rows, currentCalculation.panelWidth / currentCalculation.panelHeight);
   renderAdvancedCalculations();
   renderPackingList();
 }

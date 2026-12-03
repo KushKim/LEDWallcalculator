@@ -20,6 +20,14 @@ test("provides unique element IDs and loads required modules before the app", ()
   assert.ok(scripts.indexOf("js/advanced-calculators.js") < scripts.indexOf("app.js"));
 });
 
+test("uses the calculated panel dimensions when drawing the checkerboard", () => {
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(
+    app,
+    /updateCheckerboard\(columns, rows, currentCalculation\.panelWidth \/ currentCalculation\.panelHeight\)/,
+  );
+});
+
 test("ships phase migrations in order and includes them in backup/restore coverage", () => {
   const phase3 = fs.readFileSync(path.join(root, "supabase/migrations/003_phase3_calculators.sql"), "utf8");
   const phase4 = fs.readFileSync(path.join(root, "supabase/migrations/004_phase4_inventory.sql"), "utf8");
