@@ -33,6 +33,8 @@ test("provides unique element IDs and loads required modules before the app", ()
   assert.match(html, /id="mixed-square-position"/);
   assert.match(html, /id="checkerboard-zoom-in"/);
   assert.match(html, /id="checkerboard-zoom-out"/);
+  assert.match(html, /id="show-data-routing"/);
+  assert.match(html, /id="show-power-routing"/);
 });
 
 test("uses the calculated panel dimensions when drawing the checkerboard", () => {
@@ -41,8 +43,11 @@ test("uses the calculated panel dimensions when drawing the checkerboard", () =>
     app,
     /updateCheckerboard\(columns, rows, currentCalculation\.panelWidth \/ currentCalculation\.panelHeight\)/,
   );
-  assert.match(app, /rowDefinitions\.push\(\{ kind: "standard" \}\)/);
-  assert.match(app, /panelHeight = definition\.kind === "square"/);
+  assert.match(app, /mixedRowDefinitions\.push\(\{ kind: "standard" \}\)/);
+  assert.match(app, /mixedRowDefinitions\[row\]\?\.kind === "square"/);
+  assert.match(app, /function drawCheckerboardPanelNumbers/);
+  assert.match(app, /function drawCheckerboardWiring/);
+  assert.match(app, /drawCheckerboardWiring\(\{/);
 });
 
 test("ships phase migrations in order and includes them in backup/restore coverage", () => {

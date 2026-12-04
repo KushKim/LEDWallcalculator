@@ -155,6 +155,14 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
     ? Math.round((standardRows * 2 + squareRows) * smallCellHeight)
     : Math.round(rows * smallCellHeight);
   const pixelRatio = window.devicePixelRatio || 1;
+  const mixedRowDefinitions = [];
+  if (isMixed && currentCalculation.squarePosition === "top" && squareRows > 0) {
+    mixedRowDefinitions.push({ kind: "square" });
+  }
+  for (let index = 0; index < standardRows; index += 1) mixedRowDefinitions.push({ kind: "standard" });
+  if (isMixed && currentCalculation.squarePosition === "bottom" && squareRows > 0) {
+    mixedRowDefinitions.push({ kind: "square" });
+  }
 
   checkerboard.width = Math.round(width * pixelRatio);
   checkerboard.height = Math.round(height * pixelRatio);
@@ -163,15 +171,8 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
   checkerboardContext.clearRect(0, 0, width, height);
 
   if (isMixed) {
-    const rowDefinitions = [];
-    if (currentCalculation.squarePosition === "top" && squareRows > 0) rowDefinitions.push({ kind: "square" });
-    for (let index = 0; index < standardRows; index += 1) rowDefinitions.push({ kind: "standard" });
-    if (currentCalculation.squarePosition === "bottom" && squareRows > 0) rowDefinitions.push({ kind: "square" });
-
     let y = 0;
-    let standardPanelNumber = 1;
-    let squarePanelNumber = currentCalculation.standardPanelCount + 1;
-    rowDefinitions.forEach((definition, rowIndex) => {
+    mixedRowDefinitions.forEach((definition, rowIndex) => {
       const panelHeight = definition.kind === "square" ? smallCellHeight : smallCellHeight * 2;
       for (let column = 0; column < columns; column += 1) {
         const colorIndex = rowIndex + column;
@@ -188,24 +189,6 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
           Math.max(1, panelHeight - 1),
         );
       }
-      if (currentCalculation?.panelCount <= 2000) {
-        for (let column = 0; column < columns; column += 1) {
-          const number = definition.kind === "square"
-            ? squarePanelNumber + column
-            : standardPanelNumber + column;
-          checkerboardContext.fillStyle = "#182033";
-          checkerboardContext.font = `600 ${Math.max(8, Math.min(12, panelHeight * 0.22))}px sans-serif`;
-          checkerboardContext.textAlign = "center";
-          checkerboardContext.textBaseline = "middle";
-          checkerboardContext.fillText(
-            String(number),
-            (column + 0.5) * cellWidth,
-            y + panelHeight / 2,
-          );
-        }
-      }
-      if (definition.kind === "square") squarePanelNumber += columns;
-      else standardPanelNumber += columns;
       y += panelHeight;
     });
   } else {
@@ -243,12 +226,209 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
       checkerboardContext.stroke();
     }
   }
+  drawCheckerboardPanelNumbers({
+    columns,
+    rows,
+    cellWidth,
+    smallCellHeight,
+    isMixed,
+    mixedRowDefinitions,
+  });
+  drawCheckerboardWiring({
+    columns,
+    rows,
+    cellWidth,
+    smallCellHeight,
+    isMixed,
+    mixedRowDefinitions,
+  });
+
   const printCanvas = document.querySelector("#print-checkerboard");
   printCanvas.width = checkerboard.width;
   printCanvas.height = checkerboard.height;
   printCanvas.style.width = checkerboard.style.width;
   printCanvas.getContext("2d").drawImage(checkerboard, 0, 0);
   applyCheckerboardView();
+}
+
+function drawCheckerboardPanelNumbers({
+  columns,
+  rows,
+  cellWidth,
+  smallCellHeight,
+  isMixed,
+  mixedRowDefinitions,
+}) {
+  if (!currentCalculation || currentCalculation.panelCount > 2000) return;
+  const [vertical, horizontal] = (document.querySelector("#signal-start")?.value || "top-left").split("-");
+  const startRight = horizontal === "right";
+  const startBottom = vertical === "bottom";
+  const zigzag = document.querySelector("#signal-routing")?.value === "zigzag";
+  const rowPositions = [];
+  let offsetY = 0;
+  if (isMixed) {
+    mixedRowDefinitions.forEach(({ kind }) => {
+      const panelHeight = kind === "square" ? smallCellHeight : smallCellHeight * 2;
+      rowPositions.push({ centerY: offsetY + panelHeight / 2, panelHeight });
+      offsetY += panelHeight;
+    });
+  } else {
+    for (let row = 0; row < rows; row += 1) {
+      rowPositions.push({ centerY: (row + 0.5) * smallCellHeight, panelHeight: smallCellHeight });
+    }
+  }
+  let number = 1;
+  for (let sequenceRow = 0; sequenceRow < rows; sequenceRow += 1) {
+    const row = startBottom ? rows - sequenceRow - 1 : sequenceRow;
+    const rightToLeft = startRight !== (zigzag && sequenceRow % 2 === 1);
+    for (let step = 0; step < columns; step += 1) {
+      const column = rightToLeft ? columns - step - 1 : step;
+      checkerboardContext.fillStyle = "#182033";
+      checkerboardContext.font = `600 ${Math.max(8, Math.min(12, rowPositions[row].panelHeight * 0.22))}px sans-serif`;
+      checkerboardContext.textAlign = "center";
+      checkerboardContext.textBaseline = "middle";
+      checkerboardContext.fillText(
+        String(number),
+        (column + 0.5) * cellWidth,
+        rowPositions[row].centerY,
+      );
+      number += 1;
+    }
+  }
+}
+
+function drawCheckerboardWiring({
+  columns,
+  rows,
+  cellWidth,
+  smallCellHeight,
+  isMixed,
+  mixedRowDefinitions,
+}) {
+  if (!currentCalculation) return;
+  const showData = document.querySelector("#show-data-routing").checked;
+  const showPower = document.querySelector("#show-power-routing").checked;
+  if (!showData && !showPower) return;
+
+  const connections = window.PanelDiagram.buildConnections({
+    columns,
+    rows,
+    method: document.querySelector("#wiring-method").value,
+    startPosition: document.querySelector("#signal-start").value,
+    routing: document.querySelector("#signal-routing").value,
+  });
+  if (!connections || connections.tooLarge) return;
+
+  const feedValue = document.querySelector("#power-infeed-count").value;
+  const feedCount = feedValue === "" ? 0 : Number(feedValue);
+  const powerRoutes = window.PanelDiagram.buildPowerRoutes(
+    connections.powerPaths,
+    feedCount,
+    currentCalculation.panelCount,
+  );
+  const panelGeometry = new Map();
+  let y = 0;
+  for (let row = 0; row < rows; row += 1) {
+    const panelHeight = isMixed
+      ? (mixedRowDefinitions[row]?.kind === "square" ? smallCellHeight : smallCellHeight * 2)
+      : smallCellHeight;
+    for (let column = 0; column < columns; column += 1) {
+      panelGeometry.set(`${column},${row}`, {
+        centerX: (column + 0.5) * cellWidth,
+        centerY: y + panelHeight / 2,
+        halfWidth: cellWidth / 2,
+        halfHeight: panelHeight / 2,
+      });
+    }
+    y += panelHeight;
+  }
+
+  const context = checkerboardContext;
+  const drawEdge = (edge, kind) => {
+    const from = panelGeometry.get(`${edge.from.column},${edge.from.row}`);
+    const to = panelGeometry.get(`${edge.to.column},${edge.to.row}`);
+    if (!from || !to) return;
+    const horizontal = edge.from.row === edge.to.row;
+    const directionX = Math.sign(to.centerX - from.centerX);
+    const directionY = Math.sign(to.centerY - from.centerY);
+    const offset = kind === "data" ? 2 : -2;
+    const x1 = from.centerX + (horizontal ? directionX * from.halfWidth : offset);
+    const y1 = from.centerY + (horizontal ? offset : directionY * from.halfHeight);
+    const x2 = to.centerX - (horizontal ? directionX * to.halfWidth : offset);
+    const y2 = to.centerY - (horizontal ? offset : directionY * to.halfHeight);
+    const color = kind === "data" ? "#174db5" : "#b85008";
+
+    context.save();
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = Math.max(1.5, Math.min(3, cellWidth * 0.07));
+    context.lineCap = "round";
+    context.shadowColor = "rgba(255,255,255,0.9)";
+    context.shadowBlur = 2;
+    context.beginPath();
+    context.moveTo(x1, y1);
+    context.lineTo(x2, y2);
+    context.stroke();
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const arrowLength = Math.max(4, Math.min(8, cellWidth * 0.18));
+    context.beginPath();
+    context.moveTo(x2, y2);
+    context.lineTo(
+      x2 - arrowLength * Math.cos(angle - Math.PI / 6),
+      y2 - arrowLength * Math.sin(angle - Math.PI / 6),
+    );
+    context.lineTo(
+      x2 - arrowLength * Math.cos(angle + Math.PI / 6),
+      y2 - arrowLength * Math.sin(angle + Math.PI / 6),
+    );
+    context.closePath();
+    context.fill();
+    context.restore();
+  };
+
+  if (showData) connections.edges.forEach((edge) => drawEdge(edge, "data"));
+  if (showPower && powerRoutes.valid) powerRoutes.edges.forEach((edge) => drawEdge(edge, "power"));
+
+  if (!showPower || !powerRoutes.valid || !powerRoutes.feedStarts.length) return;
+  powerRoutes.segments.forEach((segment) => {
+    if (!segment.length) return;
+    const panel = segment[0];
+    const basePath = connections.powerPaths.find((path) => path.some(
+      (item) => item.column === panel.column && item.row === panel.row,
+    ));
+    const baseIndex = basePath?.findIndex(
+      (item) => item.column === panel.column && item.row === panel.row,
+    ) ?? -1;
+    const next = segment[1] || basePath?.[baseIndex + 1];
+    const previous = basePath?.[baseIndex - 1];
+    const directionX = next
+      ? Math.sign(next.column - panel.column)
+      : previous ? Math.sign(panel.column - previous.column) : 0;
+    const directionY = next
+      ? Math.sign(next.row - panel.row)
+      : previous ? Math.sign(panel.row - previous.row) : -1;
+    const geometry = panelGeometry.get(`${panel.column},${panel.row}`);
+    if (!geometry) return;
+    const boundaryX = geometry.centerX - directionX * geometry.halfWidth;
+    const boundaryY = geometry.centerY - directionY * geometry.halfHeight;
+    const markerX = boundaryX - directionX * 9;
+    const markerY = boundaryY - directionY * 9;
+    context.save();
+    context.strokeStyle = "#b85008";
+    context.fillStyle = "#fff2e4";
+    context.lineWidth = Math.max(1.5, Math.min(3, cellWidth * 0.07));
+    context.shadowColor = "rgba(255,255,255,0.9)";
+    context.shadowBlur = 2;
+    context.beginPath();
+    context.moveTo(markerX + directionX * 3, markerY + directionY * 3);
+    context.lineTo(boundaryX, boundaryY);
+    context.stroke();
+    context.beginPath();
+    context.arc(markerX, markerY, Math.max(2.5, Math.min(4, cellWidth * 0.1)), 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.restore();
+  });
 }
 
 function renderConnectionDiagrams() {
@@ -261,13 +441,15 @@ function renderConnectionDiagrams() {
   };
   const feedCountValue = document.querySelector("#power-infeed-count").value;
   const feedCount = feedCountValue === "" ? 0 : Number(feedCountValue);
+  const showData = document.querySelector("#show-data-routing").checked;
+  const showPower = document.querySelector("#show-power-routing").checked;
   window.PanelDiagram.render(
     document.querySelector("#combined-connection-diagram"),
-    { ...options, feedCount },
+    { ...options, feedCount, showData, showPower },
   );
   window.PanelDiagram.render(
     document.querySelector("#print-combined-connection-diagram"),
-    { ...options, feedCount },
+    { ...options, feedCount, showData, showPower },
   );
 }
 
@@ -2507,6 +2689,18 @@ panelOptions.forEach((option) => option.addEventListener("change", () => {
   updateCalculator();
 }));
 document.querySelector("#mixed-square-position").addEventListener("change", updateCalculator);
+["#show-data-routing", "#show-power-routing"].forEach((selector) => {
+  document.querySelector(selector).addEventListener("change", () => {
+    renderConnectionDiagrams();
+    if (currentCalculation) {
+      updateCheckerboard(
+        currentCalculation.columns,
+        currentCalculation.rows,
+        currentCalculation.panelWidth / currentCalculation.panelHeight,
+      );
+    }
+  });
+});
 document.querySelector("#checkerboard-zoom-in").addEventListener("click", () => {
   setCheckerboardZoom(checkerboardZoom + 0.25);
 });

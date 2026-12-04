@@ -125,6 +125,26 @@ select:disabled {
 .access-benefits {
   display: grid;
   gap: 12px;
+}
+
+.diagram-visibility-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 8px 0;
+  color: #53617a;
+  font-size: 11px;
+}
+
+.diagram-visibility-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.diagram-visibility-controls input {
+  accent-color: var(--blue);
   color: #596780;
   font-size: 11px;
   font-weight: 500;

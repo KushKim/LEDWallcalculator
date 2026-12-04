@@ -153,3 +153,38 @@ test("renders directed vertical power paths without risers or branching", () => 
   assert.equal(invalidElements.filter((element) => element.attributes.class === "diagram-feed-marker").length, 0);
   assert.ok(invalidElements.some((element) => element.textContent.includes("독립 경로")));
 });
+
+test("can independently hide data or power paths in the connection diagram", () => {
+  const svg = new SvgElement();
+  window.PanelDiagram.render(svg, {
+    columns: 3,
+    rows: 1,
+    method: "horizontal",
+    feedCount: 1,
+    showData: false,
+    showPower: true,
+  });
+  const elements = [];
+  function collect(element) {
+    elements.push(element);
+    element.children.forEach(collect);
+  }
+  collect(svg);
+  const classes = elements.map((element) => element.attributes.class || "");
+  assert.equal(classes.filter((value) => value.includes("diagram-edge-data")).length, 0);
+  assert.ok(classes.some((value) => value.includes("diagram-edge-power")));
+
+  window.PanelDiagram.render(svg, {
+    columns: 3,
+    rows: 1,
+    method: "horizontal",
+    feedCount: 1,
+    showData: true,
+    showPower: false,
+  });
+  elements.length = 0;
+  collect(svg);
+  const powerClasses = elements.map((element) => element.attributes.class || "");
+  assert.equal(powerClasses.filter((value) => value.includes("diagram-edge-power")).length, 0);
+  assert.equal(powerClasses.filter((value) => value.includes("diagram-feed-marker")).length, 0);
+});

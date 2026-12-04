@@ -180,6 +180,8 @@
     startPosition = "top-left",
     routing = "linear",
     feedCount = 0,
+    showData = true,
+    showPower = true,
   }) {
     svg.replaceChildren();
     svg.setAttribute("role", "img");
@@ -254,10 +256,10 @@
         }));
       }
     }
-    connections.edges.forEach((edge) => appendEdge(edge, "data"));
-    (powerRoutes.edges || []).forEach((edge) => appendEdge(edge, "power"));
+    if (showData) connections.edges.forEach((edge) => appendEdge(edge, "data"));
+    if (showPower) (powerRoutes.edges || []).forEach((edge) => appendEdge(edge, "power"));
 
-    (powerRoutes.segments || []).forEach((segment) => {
+    (showPower ? powerRoutes.segments || [] : []).forEach((segment) => {
       if (!powerRoutes.feedStarts.length || !segment.length) return;
       const panel = segment[0];
       const sourcePath = connections.powerPaths.find((path) => path.some(
