@@ -844,7 +844,8 @@ p {
 
 .checkerboard-frame {
   display: grid;
-  min-height: 100px;
+  position: relative;
+  height: 280px;
   place-items: center;
   overflow: hidden;
   padding: 10px;
@@ -857,10 +858,39 @@ p {
 
 #checkerboard {
   display: block;
-  width: min(100%, 560px);
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: auto;
   height: auto;
+  transform-origin: 0 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   border-radius: 3px;
   box-shadow: 0 3px 12px rgba(31, 47, 86, 0.13);
+}
+
+#checkerboard.dragging {
+  cursor: grabbing;
+}
+
+.board-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.board-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.board-view-button {
+  min-width: 34px;
+  padding-inline: 8px;
+  text-align: center;
 }
 
 .board-footer {

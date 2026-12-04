@@ -73,6 +73,9 @@ let conflictProjectId = null;
 let loadingRoleForUser = null;
 let loadedDataForUser = null;
 let handlingExpiredSession = false;
+let checkerboardZoom = 1;
+let checkerboardPan = { x: 0, y: 0 };
+let checkerboardDrag = null;
 let supabaseRequest = async () => {
   throw new Error("Supabase 연결 모듈을 불러오지 못했습니다.");
 };
@@ -120,11 +123,34 @@ function isSupabaseConfigured() {
   }
 }
 
+function applyCheckerboardView() {
+  checkerboard.style.transform = `translate(${checkerboardPan.x}px, ${checkerboardPan.y}px) scale(${checkerboardZoom})`;
+  const resetButton = document.querySelector("#checkerboard-reset");
+  if (resetButton) resetButton.textContent = `${Math.round(checkerboardZoom * 100)}%`;
+}
+
+function setCheckerboardZoom(nextZoom) {
+  checkerboardZoom = Math.max(0.5, Math.min(4, nextZoom));
+  applyCheckerboardView();
+}
+
+function resetCheckerboardView() {
+  checkerboardZoom = 1;
+  checkerboardPan = { x: 0, y: 0 };
+  applyCheckerboardView();
+}
+
 function updateCheckerboard(columns, rows, panelAspectRatio) {
   const maxWidth = 560;
   const maxHeight = 260;
-  const cellHeight = Math.max(1, Math.min(maxWidth / (columns * panelAspectRatio), maxHeight / rows));
-  const cellWidth = cellHeight * panelAspectRatio;
+  const isMixed = currentCalculation?.panelType === "mixed";
+  const cellSize = isMixed
+    ? Math.max(1, Math.min(maxWidth / columns, maxHeight / rows))
+    : null;
+  const cellHeight = isMixed
+    ? cellSize
+    : Math.max(1, Math.min(maxWidth / (columns * panelAspectRatio), maxHeight / rows));
+  const cellWidth = isMixed ? cellSize : cellHeight * panelAspectRatio;
   const width = Math.max(1, Math.round(columns * cellWidth));
   const height = Math.max(1, Math.round(rows * cellHeight));
   const pixelRatio = window.devicePixelRatio || 1;
@@ -135,15 +161,33 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
   checkerboardContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   checkerboardContext.clearRect(0, 0, width, height);
 
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      checkerboardContext.fillStyle = (row + column) % 2 === 0 ? "#e5eaff" : "#526fe7";
-      checkerboardContext.fillRect(
-        column * cellWidth,
-        row * cellHeight,
-        Math.ceil(cellWidth),
-        Math.ceil(cellHeight),
-      );
+  if (isMixed) {
+    const squareRow = currentCalculation.squarePosition === "top" ? 0 : rows - 1;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const squareCell = row === squareRow;
+        checkerboardContext.fillStyle = squareCell
+          ? ((row + column) % 2 === 0 ? "#f0d99a" : "#c9a84d")
+          : ((row + column) % 2 === 0 ? "#e5eaff" : "#526fe7");
+        checkerboardContext.fillRect(
+          column * cellWidth,
+          row * cellHeight,
+          Math.ceil(cellWidth),
+          Math.ceil(cellHeight),
+        );
+      }
+    }
+  } else {
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        checkerboardContext.fillStyle = (row + column) % 2 === 0 ? "#e5eaff" : "#526fe7";
+        checkerboardContext.fillRect(
+          column * cellWidth,
+          row * cellHeight,
+          Math.ceil(cellWidth),
+          Math.ceil(cellHeight),
+        );
+      }
     }
   }
 
@@ -183,7 +227,86 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
     checkerboardContext.stroke();
   }
 
-  if (currentCalculation?.panelCount <= 2000 && cellHeight >= 17 && cellWidth >= 22) {
+  if (isMixed) {
+    const squareRow = currentCalculation.squarePosition === "top" ? 0 : rows - 1;
+    checkerboardContext.strokeStyle = "#40548f";
+    checkerboardContext.lineWidth = Math.max(1.5, Math.min(2.5, cellWidth * 0.08));
+    for (let column = 0; column < columns; column += 1) {
+      const x = Math.round(column * cellWidth) + 0.5;
+      const panelWidth = Math.max(1, Math.round(cellWidth));
+      if (squareRow === 0) {
+        checkerboardContext.strokeRect(
+          x,
+          Math.round(squareRow * cellHeight) + 0.5,
+          panelWidth,
+          Math.round(cellHeight),
+        );
+      } else {
+        checkerboardContext.strokeRect(
+          x,
+          Math.round(squareRow * cellHeight) + 0.5,
+          panelWidth,
+          Math.round(cellHeight),
+        );
+      }
+    }
+    const standardStartRow = squareRow === 0 ? 1 : 0;
+    for (let row = standardStartRow; row + 1 < rows; row += 2) {
+      for (let column = 0; column < columns; column += 1) {
+        const x = Math.round(column * cellWidth) + 0.5;
+        const y = Math.round(row * cellHeight) + 0.5;
+        checkerboardContext.strokeRect(
+          x,
+          y,
+          Math.max(1, Math.round(cellWidth)),
+          Math.max(1, Math.round(cellHeight * 2)),
+        );
+      }
+    }
+  }
+
+  if (isMixed && currentCalculation?.panelCount <= 2000) {
+    const squareRow = currentCalculation.squarePosition === "top" ? 0 : rows - 1;
+    let number = 1;
+    const [vertical, horizontal] = (document.querySelector("#signal-start")?.value || "top-left").split("-");
+    const startRight = horizontal === "right";
+    const startBottom = vertical === "bottom";
+    const zigzag = document.querySelector("#signal-routing")?.value === "zigzag";
+    for (let line = 0; line < rows; line += 1) {
+      const actualRow = startBottom ? rows - line - 1 : line;
+      if (actualRow === squareRow) continue;
+      const reverse = zigzag && line % 2 === 1;
+      const rightToLeft = startRight !== reverse;
+      for (let step = 0; step < columns; step += 1) {
+        const actualColumn = rightToLeft ? columns - step - 1 : step;
+        if (actualRow % 2 === 0 && actualRow + 1 < rows && actualRow + 1 !== squareRow) {
+          checkerboardContext.fillStyle = "#182033";
+          checkerboardContext.font = `600 ${Math.max(8, Math.min(12, cellHeight * 0.22))}px sans-serif`;
+          checkerboardContext.textAlign = "center";
+          checkerboardContext.textBaseline = "middle";
+          checkerboardContext.fillText(
+            String(number),
+            (actualColumn + 0.5) * cellWidth,
+            (actualRow + 1) * cellHeight,
+          );
+          number += 1;
+        }
+      }
+    }
+    const squareNumberStart = currentCalculation.standardPanelCount + 1;
+    for (let column = 0; column < columns; column += 1) {
+      const actualColumn = startRight ? columns - column - 1 : column;
+      checkerboardContext.fillStyle = "#182033";
+      checkerboardContext.font = `600 ${Math.max(8, Math.min(12, cellHeight * 0.22))}px sans-serif`;
+      checkerboardContext.textAlign = "center";
+      checkerboardContext.textBaseline = "middle";
+      checkerboardContext.fillText(
+        String(squareNumberStart + column),
+        (actualColumn + 0.5) * cellWidth,
+        (squareRow + 0.5) * cellHeight,
+      );
+    }
+  } else if (currentCalculation?.panelCount <= 2000 && cellHeight >= 17 && cellWidth >= 22) {
     const [vertical, horizontal] = (document.querySelector("#signal-start")?.value || "top-left").split("-");
     const startRight = horizontal === "right";
     const startBottom = vertical === "bottom";
@@ -213,6 +336,7 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
   printCanvas.height = checkerboard.height;
   printCanvas.style.width = checkerboard.style.width;
   printCanvas.getContext("2d").drawImage(checkerboard, 0, 0);
+  applyCheckerboardView();
 }
 
 function renderConnectionDiagrams() {
@@ -282,6 +406,7 @@ const technicalSettingInputs = {
   powerSparePercent: "#power-spare-percent",
   signalStart: "#signal-start",
   signalRouting: "#signal-routing",
+  mixedSquarePosition: "#mixed-square-position",
 };
 
 function getTechnicalSettings() {
@@ -1611,6 +1736,15 @@ async function reloadLatestProject() {
   }
 }
 
+function syncPanelSelection() {
+  panelOptions.forEach((option) => {
+    option.checked = option.checked;
+    option.closest(".panel-option")?.classList.toggle("selected", option.checked);
+  });
+  const mixed = document.querySelector('input[name="panel-size"]:checked')?.value === "mixed";
+  document.querySelector("#mixed-square-position-field").hidden = !mixed;
+}
+
 function updateCalculator() {
   const wallWidth = Number(widthInput.value);
   const wallHeight = Number(heightInput.value);
@@ -1630,7 +1764,8 @@ function updateCalculator() {
   }
 
   const panelType = document.querySelector('input[name="panel-size"]:checked').value;
-  const wall = window.LedCalculator.calculateWall({ wallWidth, wallHeight, panelType });
+  const squarePosition = document.querySelector("#mixed-square-position").value;
+  const wall = window.LedCalculator.calculateWall({ wallWidth, wallHeight, panelType, squarePosition });
   if (!wall) {
     clearInvalidResults();
     return;
@@ -2454,7 +2589,49 @@ function initializeDatabase() {
 
 widthInput.addEventListener("input", updateCalculator);
 heightInput.addEventListener("input", updateCalculator);
-panelOptions.forEach((option) => option.addEventListener("change", updateCalculator));
+panelOptions.forEach((option) => option.addEventListener("change", () => {
+  syncPanelSelection();
+  updateCalculator();
+}));
+document.querySelector("#mixed-square-position").addEventListener("change", updateCalculator);
+document.querySelector("#checkerboard-zoom-in").addEventListener("click", () => {
+  setCheckerboardZoom(checkerboardZoom + 0.25);
+});
+document.querySelector("#checkerboard-zoom-out").addEventListener("click", () => {
+  setCheckerboardZoom(checkerboardZoom - 0.25);
+});
+document.querySelector("#checkerboard-reset").addEventListener("click", resetCheckerboardView);
+document.querySelector(".checkerboard-frame").addEventListener("wheel", (event) => {
+  event.preventDefault();
+  setCheckerboardZoom(checkerboardZoom + (event.deltaY < 0 ? 0.25 : -0.25));
+}, { passive: false });
+checkerboard.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  checkerboardDrag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    panX: checkerboardPan.x,
+    panY: checkerboardPan.y,
+  };
+  checkerboard.setPointerCapture(event.pointerId);
+  checkerboard.classList.add("dragging");
+});
+checkerboard.addEventListener("pointermove", (event) => {
+  if (!checkerboardDrag || checkerboardDrag.pointerId !== event.pointerId) return;
+  checkerboardPan = {
+    x: checkerboardDrag.panX + event.clientX - checkerboardDrag.startX,
+    y: checkerboardDrag.panY + event.clientY - checkerboardDrag.startY,
+  };
+  applyCheckerboardView();
+});
+const stopCheckerboardDrag = (event) => {
+  if (!checkerboardDrag || checkerboardDrag.pointerId !== event.pointerId) return;
+  checkerboardDrag = null;
+  checkerboard.classList.remove("dragging");
+};
+checkerboard.addEventListener("pointerup", stopCheckerboardDrag);
+checkerboard.addEventListener("pointercancel", stopCheckerboardDrag);
 document.querySelectorAll(".advanced-tools-card input, .advanced-tools-card select").forEach((input) => {
   input.addEventListener("input", () => {
     renderAdvancedCalculations();
@@ -2581,3 +2758,4 @@ updateProjectDetails();
 initializeDatabase();
 renderSelectedMaterials();
 updateCalculator();
+syncPanelSelection();

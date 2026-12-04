@@ -29,27 +29,6 @@ test("calculates 500x500mm square panels and rounds exact dimensions consistentl
     wallHeight: 3,
     panelType: "square",
   });
-
-  test("fills a decimal wall height with standard panels and a square residual band", () => {
-    const result = window.LedCalculator.calculateWall({
-      wallWidth: 9.5,
-      wallHeight: 7.5,
-      panelType: "mixed",
-    });
-    assert.equal(result.columns, 19);
-    assert.equal(result.standardRows, 7);
-    assert.equal(result.squareRows, 1);
-    assert.equal(result.standardPanelCount, 133);
-    assert.equal(result.squarePanelCount, 19);
-    assert.equal(result.panelCount, 152);
-    assert.equal(result.standardBoxCount, 14);
-    assert.equal(result.squareBoxCount, 2);
-    assert.equal(result.boxCount, 16);
-    assert.equal(result.installedWidth, 9.5);
-    assert.equal(result.installedHeight, 7.5);
-    assert.equal(result.resolutionWidth, 2432);
-    assert.equal(result.resolutionHeight, 1920);
-  });
   assert.equal(result.columns, 8);
   assert.equal(result.rows, 6);
   assert.equal(result.panelCount, 48);
@@ -66,8 +45,41 @@ test("calculates 500x500mm square panels and rounds exact dimensions consistentl
   );
 });
 
+test("fills a decimal wall height with standard panels and a square residual band", () => {
+  const bottom = window.LedCalculator.calculateWall({
+    wallWidth: 9.5,
+    wallHeight: 7.5,
+    panelType: "mixed",
+    squarePosition: "bottom",
+  });
+  assert.equal(bottom.columns, 19);
+  assert.equal(bottom.standardRows, 7);
+  assert.equal(bottom.squareRows, 1);
+  assert.equal(bottom.standardPanelCount, 133);
+  assert.equal(bottom.squarePanelCount, 19);
+  assert.equal(bottom.panelCount, 152);
+  assert.equal(bottom.standardBoxCount, 14);
+  assert.equal(bottom.squareBoxCount, 2);
+  assert.equal(bottom.boxCount, 16);
+  assert.equal(bottom.installedWidth, 9.5);
+  assert.equal(bottom.installedHeight, 7.5);
+  assert.equal(bottom.resolutionWidth, 2432);
+  assert.equal(bottom.resolutionHeight, 1920);
+  assert.equal(bottom.squarePosition, "bottom");
+
+  const top = window.LedCalculator.calculateWall({
+    wallWidth: 9.5,
+    wallHeight: 7.5,
+    panelType: "mixed",
+    squarePosition: "top",
+  });
+  assert.equal(top.squarePosition, "top");
+  assert.equal(top.panelCount, 152);
+});
+
 test("rejects invalid wall dimensions and panel types", () => {
   assert.equal(window.LedCalculator.calculateWall({ wallWidth: 0, wallHeight: 1, panelType: "standard" }), null);
   assert.equal(window.LedCalculator.calculateWall({ wallWidth: 1, wallHeight: 101, panelType: "square" }), null);
   assert.equal(window.LedCalculator.calculateWall({ wallWidth: 1, wallHeight: 1, panelType: "unknown" }), null);
+  assert.equal(window.LedCalculator.calculateWall({ wallWidth: 9.5, wallHeight: 7.5, panelType: "mixed", squarePosition: "middle" }), null);
 });

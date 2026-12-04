@@ -1,12 +1,13 @@
 (function () {
-  function calculateWall({ wallWidth, wallHeight, panelType }) {
+  function calculateWall({ wallWidth, wallHeight, panelType, squarePosition = "bottom" }) {
     if (!Number.isFinite(wallWidth)
       || !Number.isFinite(wallHeight)
       || wallWidth < 0.1
       || wallHeight < 0.1
       || wallWidth > 100
       || wallHeight > 100
-      || !["standard", "square", "mixed"].includes(panelType)) {
+      || !["standard", "square", "mixed"].includes(panelType)
+      || !["top", "bottom"].includes(squarePosition)) {
       return null;
     }
 
@@ -81,6 +82,7 @@
       squareRows: panelType === "mixed"
         ? Math.max(0, rows - Math.floor(wallHeight - Number.EPSILON) * 2)
         : null,
+      squarePosition: panelType === "mixed" ? squarePosition : null,
     };
   }
 

@@ -30,6 +30,9 @@ test("provides unique element IDs and loads required modules before the app", ()
   assert.match(html, /패널당 최대 1개/);
   assert.match(html, /value="mixed"/);
   assert.match(html, /혼합 계산/);
+  assert.match(html, /id="mixed-square-position"/);
+  assert.match(html, /id="checkerboard-zoom-in"/);
+  assert.match(html, /id="checkerboard-zoom-out"/);
 });
 
 test("uses the calculated panel dimensions when drawing the checkerboard", () => {
