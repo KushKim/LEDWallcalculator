@@ -6,22 +6,54 @@
       || wallHeight < 0.1
       || wallWidth > 100
       || wallHeight > 100
-      || !["standard", "square"].includes(panelType)) {
+      || !["standard", "square", "mixed"].includes(panelType)) {
       return null;
     }
 
     const panelWidth = 0.5;
-    const panelHeight = panelType === "standard" ? 1 : 0.5;
     const panelPixelWidth = 128;
-    const panelPixelHeight = panelType === "standard" ? 256 : 128;
     const columnsExact = wallWidth / panelWidth;
-    const rowsExact = wallHeight / panelHeight;
     const columns = Math.ceil(columnsExact - Number.EPSILON * Math.max(1, columnsExact) * 4);
-    const rows = Math.ceil(rowsExact - Number.EPSILON * Math.max(1, rowsExact) * 4);
-    const panelCount = columns * rows;
-    const resolutionWidth = columns * panelPixelWidth;
-    const resolutionHeight = rows * panelPixelHeight;
+    let rows;
+    let panelCount;
+    let standardPanelCount;
+    let squarePanelCount;
+    let panelHeight;
+    let panelPixelHeight;
+    let resolutionHeight;
+    let installedHeight;
+    let panelSize;
 
+    if (panelType === "mixed") {
+      const standardRows = Math.floor(wallHeight - Number.EPSILON);
+      const remainingHeight = Math.max(0, wallHeight - standardRows);
+      const squareRows = remainingHeight > 0
+        ? Math.ceil(remainingHeight / 0.5 - Number.EPSILON)
+        : 0;
+      standardPanelCount = columns * standardRows;
+      squarePanelCount = columns * squareRows;
+      panelCount = standardPanelCount + squarePanelCount;
+      rows = standardRows * 2 + squareRows;
+      panelHeight = 0.5;
+      panelPixelHeight = 128;
+      resolutionHeight = standardRows * 256 + squareRows * 128;
+      installedHeight = standardRows + squareRows * 0.5;
+      panelSize = "500 × 1000mm + 500 × 500mm";
+    } else {
+      panelHeight = panelType === "standard" ? 1 : 0.5;
+      panelPixelHeight = panelType === "standard" ? 256 : 128;
+      const rowsExact = wallHeight / panelHeight;
+      rows = Math.ceil(rowsExact - Number.EPSILON * Math.max(1, rowsExact) * 4);
+      panelCount = columns * rows;
+      standardPanelCount = panelType === "standard" ? panelCount : 0;
+      squarePanelCount = panelType === "square" ? panelCount : 0;
+      resolutionHeight = rows * panelPixelHeight;
+      installedHeight = rows * panelHeight;
+      panelSize = panelType === "standard" ? "500 × 1000mm" : "500 × 500mm";
+    }
+
+    const standardBoxCount = Math.ceil((standardPanelCount || 0) / 10);
+    const squareBoxCount = Math.ceil((squarePanelCount || 0) / 10);
     return {
       panelWidth,
       panelHeight,
@@ -30,15 +62,25 @@
       columns,
       rows,
       panelCount,
-      boxCount: Math.ceil(panelCount / 10),
+      boxCount: panelType === "mixed"
+        ? standardBoxCount + squareBoxCount
+        : Math.ceil(panelCount / 10),
+      standardBoxCount,
+      squareBoxCount,
       installedWidth: columns * panelWidth,
-      installedHeight: rows * panelHeight,
-      resolutionWidth,
+      installedHeight,
+      resolutionWidth: columns * panelPixelWidth,
       resolutionHeight,
-      pixelCount: resolutionWidth * resolutionHeight,
+      pixelCount: columns * panelPixelWidth * resolutionHeight,
       jumperCount: rows * Math.max(0, columns - 1),
-      panelSize: panelType === "standard" ? "500 × 1000mm" : "500 × 500mm",
+      panelSize,
       panelType,
+      standardPanelCount,
+      squarePanelCount,
+      standardRows: panelType === "mixed" ? Math.floor(wallHeight - Number.EPSILON) : null,
+      squareRows: panelType === "mixed"
+        ? Math.max(0, rows - Math.floor(wallHeight - Number.EPSILON) * 2)
+        : null,
     };
   }
 

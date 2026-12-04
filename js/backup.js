@@ -85,7 +85,7 @@
         || !Number.isFinite(project.wall_height)
         || project.wall_height < 0.1
         || project.wall_height > 100
-        || !["standard", "square"].includes(project.panel_type)
+        || !["standard", "square", "mixed"].includes(project.panel_type)
         || !Array.isArray(project.materials)
         || (backup.schemaVersion >= 2
           && (!isRecord(project.technical_settings)

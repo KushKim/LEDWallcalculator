@@ -51,6 +51,12 @@ test("accepts an exported backup with valid projects and materials", () => {
   const result = window.Backup.validate(validBackup());
   assert.equal(result.valid, true);
   assert.equal(result.errors.length, 0);
+
+  const mixed = validBackup();
+  mixed.projects[0].panel_type = "mixed";
+  mixed.projects[0].wall_width = 9.5;
+  mixed.projects[0].wall_height = 7.5;
+  assert.equal(window.Backup.validate(mixed).valid, true);
 });
 
 test("backup API selects the compatible restore RPC by schema version", async () => {

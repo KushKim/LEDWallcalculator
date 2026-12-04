@@ -29,6 +29,27 @@ test("calculates 500x500mm square panels and rounds exact dimensions consistentl
     wallHeight: 3,
     panelType: "square",
   });
+
+  test("fills a decimal wall height with standard panels and a square residual band", () => {
+    const result = window.LedCalculator.calculateWall({
+      wallWidth: 9.5,
+      wallHeight: 7.5,
+      panelType: "mixed",
+    });
+    assert.equal(result.columns, 19);
+    assert.equal(result.standardRows, 7);
+    assert.equal(result.squareRows, 1);
+    assert.equal(result.standardPanelCount, 133);
+    assert.equal(result.squarePanelCount, 19);
+    assert.equal(result.panelCount, 152);
+    assert.equal(result.standardBoxCount, 14);
+    assert.equal(result.squareBoxCount, 2);
+    assert.equal(result.boxCount, 16);
+    assert.equal(result.installedWidth, 9.5);
+    assert.equal(result.installedHeight, 7.5);
+    assert.equal(result.resolutionWidth, 2432);
+    assert.equal(result.resolutionHeight, 1920);
+  });
   assert.equal(result.columns, 8);
   assert.equal(result.rows, 6);
   assert.equal(result.panelCount, 48);

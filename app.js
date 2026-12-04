@@ -417,22 +417,42 @@ function renderAdvancedCalculations() {
   }
   const wiringCounts = getWiringCounts();
   const leadCount = Number(document.querySelector("#controller-lead-count").value);
-  const infeedCount = Number(document.querySelector("#power-infeed-count").value);
   const infeedInput = document.querySelector("#power-infeed-count");
-  const tooManyInfeeds = currentCalculation && infeedInput.value !== ""
-    && infeedCount > currentCalculation.panelCount;
-  infeedInput.setCustomValidity(tooManyInfeeds ? "전원 인입선은 패널당 최대 1개이므로 전체 패널 수를 넘을 수 없습니다." : "");
+  const infeedCount = infeedInput.value === "" ? 0 : Number(infeedInput.value);
+  const powerRoutes = getPowerRoutes(infeedCount);
+  const invalidPowerRoutes = Boolean(powerRoutes && !powerRoutes.valid);
+  infeedInput.setCustomValidity(invalidPowerRoutes ? powerRoutes.reason : "");
   const validCounts = [leadCount, infeedCount].every((count) => Number.isInteger(count) && count >= 0)
-    && !tooManyInfeeds;
+    && Boolean(powerRoutes?.valid);
   wiringResults.textContent = wiringCounts && validCounts
     ? `이더콘 점퍼 ${formatNumber(wiringCounts.data.totalCount)}개 (${formatNumber(wiringCounts.data.baseCount)} + 예비 ${formatNumber(wiringCounts.data.spareCount)}) · 파워콘 점퍼 ${formatNumber(wiringCounts.power.totalCount)}개 (${formatNumber(wiringCounts.power.baseCount)} + 예비 ${formatNumber(wiringCounts.power.spareCount)})\n컨트롤러 연결 장선 ${formatNumber(leadCount)}개 · 전원 인입선 ${formatNumber(infeedCount)}개`
-    : tooManyInfeeds
-      ? `전원 인입선은 패널당 최대 1개입니다. ${formatNumber(currentCalculation.panelCount)}개 이하로 입력해 주세요.`
+    : invalidPowerRoutes
+      ? powerRoutes.reason
       : "배선 수량과 예비율은 0 이상의 정수, 예비율은 0~100%로 입력해 주세요.";
+}
+
+function getPowerRoutes(feedCount) {
+  if (!currentCalculation) return null;
+  const connections = window.PanelDiagram.buildConnections({
+    columns: currentCalculation.columns,
+    rows: currentCalculation.rows,
+    method: document.querySelector("#wiring-method").value,
+    startPosition: document.querySelector("#signal-start").value,
+    routing: document.querySelector("#signal-routing").value,
+  });
+  if (!connections || connections.tooLarge) return null;
+  return window.PanelDiagram.buildPowerRoutes(
+    connections.powerPaths,
+    feedCount,
+    currentCalculation.panelCount,
+  );
 }
 
 function getWiringCounts() {
   if (!currentCalculation) return null;
+  const infeedValue = document.querySelector("#power-infeed-count").value;
+  const powerRoutes = getPowerRoutes(infeedValue === "" ? 0 : Number(infeedValue));
+  if (!powerRoutes?.valid) return null;
   const input = {
     columns: currentCalculation.columns,
     rows: currentCalculation.rows,
@@ -443,8 +463,11 @@ function getWiringCounts() {
     ...input,
     sparePercent: Number(document.querySelector("#data-spare-percent").value),
   });
+  const powerInput = powerRoutes.unknown
+    ? input
+    : { ...input, method: "custom", customCount: powerRoutes.edges.length };
   const power = window.AdvancedCalculators.calculateWiring({
-    ...input,
+    ...powerInput,
     sparePercent: Number(document.querySelector("#power-spare-percent").value),
   });
   return data && power ? { data, power } : null;
@@ -619,8 +642,15 @@ function getPreparedMaterialRequirements() {
   const requirements = [];
   if (currentCalculation) {
     const wiringCounts = getWiringCounts();
+    if (currentCalculation.panelType === "mixed") {
+      requirements.push(
+        { name: "LED 세로형 패널 (500 × 1000mm)", quantity: currentCalculation.standardPanelCount, unit: "장" },
+        { name: "LED 정사각형 패널 (500 × 500mm)", quantity: currentCalculation.squarePanelCount, unit: "장" },
+      );
+    } else {
+      requirements.push({ name: "LED 패널", quantity: currentCalculation.panelCount, unit: "장" });
+    }
     requirements.push(
-      { name: "LED 패널", quantity: currentCalculation.panelCount, unit: "장" },
       {
         name: "이더콘 케이블 (단선)",
         quantity: wiringCounts?.data.totalCount ?? currentCalculation.jumperCount,
@@ -859,6 +889,12 @@ function exportProjectCsv() {
     ["LED 계산", "벽 크기", `${currentCalculation.wallWidth} × ${currentCalculation.wallHeight}`, "m", ""],
     ["LED 계산", "패널 규격", currentCalculation.panelSize, "", ""],
     ["LED 계산", "패널 수", currentCalculation.panelCount, "장", ""],
+    ...(currentCalculation.panelType === "mixed" ? [
+      ["LED 계산", "세로형 패널 수", currentCalculation.standardPanelCount, "장", ""],
+      ["LED 계산", "정사각형 패널 수", currentCalculation.squarePanelCount, "장", ""],
+      ["LED 계산", "세로형 박스 수", currentCalculation.standardBoxCount, "박스", ""],
+      ["LED 계산", "정사각형 박스 수", currentCalculation.squareBoxCount, "박스", ""],
+    ] : []),
     ["LED 계산", "박스 수", currentCalculation.boxCount, "박스", ""],
     ["LED 계산", "해상도", `${currentCalculation.resolutionWidth} × ${currentCalculation.resolutionHeight}`, "px", ""],
   ];
@@ -1054,7 +1090,12 @@ function renderProjectList() {
       project.venue || "장소 미입력",
     ].join(" · ");
     const configuration = document.createElement("small");
-    configuration.textContent = `${formatMeters(Number(project.wall_width))} × ${formatMeters(Number(project.wall_height))} · ${project.panel_type === "square" ? "500 × 500mm" : "500 × 1000mm"}`;
+    const panelLabel = project.panel_type === "square"
+      ? "500 × 500mm"
+      : project.panel_type === "mixed"
+        ? "혼합 (1000mm + 500mm)"
+        : "500 × 1000mm";
+    configuration.textContent = `${formatMeters(Number(project.wall_width))} × ${formatMeters(Number(project.wall_height))} · ${panelLabel}`;
     detail.append(title, metadata, configuration);
 
     const actions = document.createElement("div");
@@ -1190,7 +1231,9 @@ function setProjectForm(project) {
   widthInput.value = String(project.wall_width);
   heightInput.value = String(project.wall_height);
   applyTechnicalSettings(project.technical_settings);
-  const panelType = project.panel_type === "square" ? "square" : "standard";
+  const panelType = ["standard", "square", "mixed"].includes(project.panel_type)
+    ? project.panel_type
+    : "standard";
   panelOptions.forEach((option) => {
     option.checked = option.value === panelType;
     option.closest(".panel-option").classList.toggle("selected", option.checked);
@@ -1605,11 +1648,17 @@ function updateCalculator() {
     resolutionHeight,
     jumperCount,
     panelSize,
+    standardPanelCount,
+    squarePanelCount,
+    standardBoxCount,
+    squareBoxCount,
   } = currentCalculation;
 
   document.querySelector("#panel-count").textContent = formatNumber(panelCount);
   document.querySelector("#box-count").textContent = formatNumber(boxCount);
-  document.querySelector("#panel-layout").textContent = `가로 ${formatNumber(columns)}장 × 세로 ${formatNumber(rows)}장`;
+  document.querySelector("#panel-layout").textContent = panelType === "mixed"
+    ? `세로형 ${formatNumber(standardPanelCount)}장 · 정사각형 ${formatNumber(squarePanelCount)}장`
+    : `가로 ${formatNumber(columns)}장 × 세로 ${formatNumber(rows)}장`;
   document.querySelector("#coverage-size").textContent = `${formatMeters(installedWidth)} × ${formatMeters(installedHeight)}`;
   document.querySelector("#screen-resolution").textContent = `${formatNumber(resolutionWidth)} × ${formatNumber(resolutionHeight)}`;
   document.querySelector("#pixel-count").textContent = formatNumber(currentCalculation.pixelCount);
@@ -1619,10 +1668,14 @@ function updateCalculator() {
   document.querySelector("#print-wall-size").textContent = `${formatMeters(wallWidth)} × ${formatMeters(wallHeight)}`;
   document.querySelector("#print-coverage-size").textContent = `실제 설치 ${formatMeters(installedWidth)} × ${formatMeters(installedHeight)}`;
   document.querySelector("#print-cabinet-layout").textContent = panelSize;
-  document.querySelector("#print-cabinet-count").textContent = `${formatNumber(columns)}열 × ${formatNumber(rows)}행 · ${formatNumber(panelCount)}장`;
+  document.querySelector("#print-cabinet-count").textContent = panelType === "mixed"
+    ? `세로형 ${formatNumber(standardPanelCount)}장 · 정사각형 ${formatNumber(squarePanelCount)}장`
+    : `${formatNumber(columns)}열 × ${formatNumber(rows)}행 · ${formatNumber(panelCount)}장`;
   document.querySelector("#print-resolution").textContent = `${formatNumber(resolutionWidth)} × ${formatNumber(resolutionHeight)} px`;
   document.querySelector("#print-pixel-count").textContent = formatNumber(currentCalculation.pixelCount);
-  document.querySelector("#print-box-count").textContent = `${formatNumber(boxCount)}박스 · 박스당 ${BOX_CAPACITY}장`;
+  document.querySelector("#print-box-count").textContent = panelType === "mixed"
+    ? `세로형 ${formatNumber(standardBoxCount)}박스 · 정사각형 ${formatNumber(squareBoxCount)}박스 · 합계 ${formatNumber(boxCount)}박스`
+    : `${formatNumber(boxCount)}박스 · 박스당 ${BOX_CAPACITY}장`;
 
   updateCheckerboard(columns, rows, currentCalculation.panelWidth / currentCalculation.panelHeight);
   renderConnectionDiagrams();

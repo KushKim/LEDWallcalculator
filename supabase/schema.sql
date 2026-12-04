@@ -40,7 +40,7 @@ create table if not exists public.projects (
   contact_name text check (contact_name is null or char_length(contact_name) <= 40),
   wall_width numeric not null check (wall_width between 0.1 and 100),
   wall_height numeric not null check (wall_height between 0.1 and 100),
-  panel_type text not null default 'standard' check (panel_type in ('standard', 'square')),
+  panel_type text not null default 'standard' check (panel_type in ('standard', 'square', 'mixed')),
   materials jsonb not null default '[]'::jsonb check (jsonb_typeof(materials) = 'array'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

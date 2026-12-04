@@ -772,6 +772,14 @@ p {
   height: 22px;
 }
 
+.panel-shape.mixed {
+  width: 22px;
+  height: 29px;
+  background:
+    linear-gradient(to bottom, #e9edff 0 50%, #d6defe 50% 100%);
+  border-color: #7d91e9;
+}
+
 .panel-copy {
   display: grid;
   gap: 4px;
@@ -968,17 +976,12 @@ p {
   stroke-dasharray: 4 2;
 }
 
-.diagram-power-riser {
-  stroke: #d66b19;
-  stroke-width: 2;
-}
-
-.diagram-riser-arrow {
-  fill: #d66b19;
-}
-
 .diagram-arrow-data {
   fill: #3974d8;
+}
+
+.diagram-arrow-power {
+  fill: #d66b19;
 }
 
 .diagram-panel {

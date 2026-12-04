@@ -216,6 +216,15 @@
                 <small>128 × 128px · 박스당 10장</small>
               </span>
             </label>
+            <label class="panel-option">
+              <input type="radio" name="panel-size" value="mixed" />
+              <span class="radio-indicator" aria-hidden="true"></span>
+              <span class="panel-shape mixed" aria-hidden="true"></span>
+              <span class="panel-copy">
+                <strong>혼합 계산</strong>
+                <small>1m 단위는 세로형 · 남은 0.5m는 정사각형</small>
+              </span>
+            </label>
           </div>
 
           <div class="checkerboard-block">
@@ -236,7 +245,7 @@
             <section class="panel-connection-diagrams" aria-labelledby="connection-diagrams-title">
               <div>
                 <h3 id="connection-diagrams-title">패널 연결도</h3>
-                <p>데이터·전원 배선과 전원 인입에서 상단 행으로 올라가는 경로를 한 그림에 표시합니다.</p>
+                <p>데이터·전원 배선을 패널의 단일 IN/OUT 포트를 넘지 않는 직렬 경로로 한 그림에 표시합니다.</p>
               </div>
               <div class="connection-diagram-grid">
                 <figure class="connection-diagram">
@@ -249,7 +258,7 @@
                   </div>
                 </figure>
               </div>
-              <p class="safety-notice">전원 인입선은 패널마다 최대 1개입니다. 입력 수량은 연결도를 위한 균등 배치 예시이며, 수직 경로는 인입에서 위쪽 행으로 연결되는 흐름을 나타냅니다. 실제 배선 설계를 대체하지 않습니다.</p>
+              <p class="safety-notice">각 패널의 전원·데이터 포트는 IN/OUT 각 1개로 가정합니다. 독립된 경로마다 인입선이 필요하며, 추가 인입은 해당 경로를 끊어 별도 직렬 구간으로 나눕니다. 수직·지그재그 경로는 경로 자체가 아래에서 위로 이어집니다. 그림은 실제 배선 설계를 대체하지 않습니다.</p>
             </section>
           </div>
         </section>
@@ -614,7 +623,7 @@
         <section class="print-connection-diagrams" aria-label="패널 데이터 및 전원 통합 연결도">
           <h2>패널 데이터·전원 통합 연결도</h2>
           <svg id="print-combined-connection-diagram" aria-label="인쇄용 LED 패널 데이터 및 전원 통합 연결도"></svg>
-          <small>파랑은 데이터 경로, 주황은 전원 점퍼와 입력선 예시입니다. 개략도이므로 실제 배선은 제조사 지침과 현장 전기 설계를 따르세요.</small>
+          <small>파랑은 데이터 경로, 주황은 분기 없는 전원 경로와 각 구간의 인입입니다. 실제 배선은 제조사 지침과 현장 전기 설계를 따르세요.</small>
         </section>
 
         <div class="print-list-heading">

@@ -41,47 +41,119 @@
       startPosition,
       method === "zigzag" ? "zigzag" : routing,
     );
-    const edges = [];
-    if (method === "zigzag") {
-      for (let index = 1; index < order.length; index += 1) {
-        edges.push({ from: order[index - 1], to: order[index] });
-      }
-    } else if (method === "horizontal") {
-      for (let row = 0; row < rows; row += 1) {
-        const orderedRow = order.filter((panel) => panel.row === row);
-        for (let index = 1; index < orderedRow.length; index += 1) {
-          edges.push({ from: orderedRow[index - 1], to: orderedRow[index] });
-        }
-      }
+    const [vertical, horizontal] = startPosition.split("-");
+    const startRight = horizontal === "right";
+    const startBottom = vertical === "bottom";
+    let paths = [];
+    let powerPaths = [];
+    if (method === "horizontal") {
+      paths = Array.from({ length: rows }, (_, row) => order.filter((panel) => panel.row === row));
+      powerPaths = paths;
     } else if (method === "vertical") {
-      const [vertical, horizontal] = startPosition.split("-");
-      const startBottom = vertical === "bottom";
-      const startRight = horizontal === "right";
-      for (let line = 0; line < columns; line += 1) {
-        const column = startRight ? columns - line - 1 : line;
-        const orderedColumn = Array.from({ length: rows }, (_, index) => {
-          const row = startBottom ? rows - index - 1 : index;
-          return { column, row };
-        });
-        for (let index = 1; index < orderedColumn.length; index += 1) {
-          edges.push({ from: orderedColumn[index - 1], to: orderedColumn[index] });
-        }
-      }
+      paths = Array.from({ length: columns }, (_, index) => {
+        const column = startRight ? columns - index - 1 : index;
+        return Array.from({ length: rows }, (_, rowIndex) => ({
+          column,
+          row: startBottom ? rows - rowIndex - 1 : rowIndex,
+        }));
+      });
+      powerPaths = Array.from({ length: columns }, (_, index) => {
+        const column = startRight ? columns - index - 1 : index;
+        return Array.from({ length: rows }, (_, rowIndex) => ({
+          column,
+          row: rows - rowIndex - 1,
+        }));
+      });
+    } else if (method === "zigzag") {
+      paths = [order];
+      powerPaths = [getSignalOrder(
+        columns,
+        rows,
+        `bottom-${startRight ? "right" : "left"}`,
+        "zigzag",
+      )];
     }
-    return { tooLarge: false, edges, order };
+
+    const buildEdges = (connectionPaths) => connectionPaths.flatMap((path) => (
+      path.slice(1).map((panel, index) => ({ from: path[index], to: panel }))
+    ));
+    return {
+      tooLarge: false,
+      edges: buildEdges(paths),
+      order,
+      paths,
+      powerPaths,
+    };
   }
 
-  function distributeFeedCount(order, feedCount) {
-    if (!Array.isArray(order) || order.length === 0
-      || !Number.isSafeInteger(feedCount) || feedCount < 0 || feedCount > order.length) {
-      return null;
+  function buildPowerRoutes(paths, feedCount, panelCount = null) {
+    if (!Array.isArray(paths) || !Number.isSafeInteger(feedCount) || feedCount < 0) {
+      return { valid: false, reason: "전원 인입선 수는 0 이상의 정수여야 합니다." };
     }
-    const counts = Array(order.length).fill(0);
-    for (let index = 0; index < feedCount; index += 1) {
-      const panelIndex = Math.floor(((index + 0.5) * order.length) / feedCount);
-      counts[panelIndex] = 1;
+    const totalPanelCount = panelCount ?? paths.reduce((total, path) => total + path.length, 0);
+    if (feedCount > totalPanelCount) {
+      return { valid: false, reason: `전원 인입선은 패널 수(${totalPanelCount})를 넘을 수 없습니다.` };
     }
-    return counts;
+    if (paths.length === 0) {
+      return {
+        valid: true,
+        unknown: true,
+        segments: [],
+        feedStarts: [],
+        edges: [],
+        pathCount: 0,
+      };
+    }
+    if (feedCount > 0 && feedCount < paths.length) {
+      return {
+        valid: false,
+        reason: `선택한 배선 방식에는 ${paths.length}개의 독립 경로가 있어 인입선도 최소 ${paths.length}개 필요합니다.`,
+        pathCount: paths.length,
+      };
+    }
+
+    const segmentCounts = paths.map(() => (feedCount > 0 ? 1 : 0));
+    if (feedCount > 0) {
+      let remaining = feedCount - paths.length;
+      while (remaining > 0) {
+        let target = -1;
+        let longestSegment = 0;
+        paths.forEach((path, index) => {
+          if (segmentCounts[index] >= path.length) return;
+          const currentLength = path.length / segmentCounts[index];
+          if (currentLength > longestSegment) {
+            longestSegment = currentLength;
+            target = index;
+          }
+        });
+        if (target < 0) {
+          return { valid: false, reason: "전원 인입선 수를 경로에 배정할 수 없습니다.", pathCount: paths.length };
+        }
+        segmentCounts[target] += 1;
+        remaining -= 1;
+      }
+    }
+
+    const segments = [];
+    paths.forEach((path, pathIndex) => {
+      const count = segmentCounts[pathIndex] || 1;
+      for (let segmentIndex = 0; segmentIndex < count; segmentIndex += 1) {
+        const start = Math.floor(segmentIndex * path.length / count);
+        const end = Math.floor((segmentIndex + 1) * path.length / count);
+        segments.push(path.slice(start, end));
+      }
+    });
+    const edges = segments.flatMap((segment) => (
+      segment.slice(1).map((panel, index) => ({ from: segment[index], to: panel }))
+    ));
+    return {
+      valid: true,
+      unknown: false,
+      segments,
+      feedStarts: feedCount === 0 ? [] : segments.map((segment) => segment[0]),
+      edges,
+      pathCount: paths.length,
+    };
   }
 
   function createElement(name, attributes = {}, text = "") {
@@ -124,9 +196,12 @@
       return;
     }
 
-    const feedCounts = distributeFeedCount(connections.order, feedCount);
-    const invalidFeedCount = feedCounts === null;
-    const hasDiagramNote = method === "custom" || invalidFeedCount;
+    const powerRoutes = buildPowerRoutes(
+      connections.powerPaths,
+      feedCount,
+      connections.order.length,
+    );
+    const hasDiagramNote = method === "custom" || !powerRoutes.valid;
     const width = MARGIN_X * 2 + columns * CELL_WIDTH;
     const height = MARGIN_Y * 2 + rows * CELL_HEIGHT + (hasDiagramNote ? 18 : 0);
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -135,50 +210,11 @@
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
 
     const title = createElement("title", {}, label);
-    const description = "파란색 실선과 화살표는 데이터 연결 방향, 주황색 점선은 전원 점퍼, 주황색 수직선과 위쪽 화살표는 전원 인입에서 상단 행으로 올라가는 경로 예시입니다. 패널당 전원 인입은 최대 하나입니다.";
+    const description = "파란색 선은 데이터 경로, 주황색 선과 화살표는 패널 간 전원 연결의 입력에서 출력 방향입니다. 주황색 원은 각 독립 경로의 전원 인입입니다. 각 패널의 연결은 입력 하나와 출력 하나를 넘지 않습니다.";
     svg.append(title, createElement("desc", {}, description));
 
     const xFor = (column) => MARGIN_X + column * CELL_WIDTH + CELL_WIDTH / 2;
     const yFor = (row) => MARGIN_Y + row * CELL_HEIGHT + CELL_HEIGHT / 2;
-    if (feedCounts) {
-      feedCounts.forEach((feedsAtPanel, panelIndex) => {
-        if (feedsAtPanel === 0) return;
-        const panel = connections.order[panelIndex];
-        const x = xFor(panel.column);
-        const feedRowY = yFor(panel.row);
-        if (panel.row > 0) {
-          svg.append(createElement("line", {
-            x1: x,
-            y1: yFor(0),
-            x2: x,
-            y2: feedRowY + PANEL_HEIGHT / 2,
-            class: "diagram-power-riser",
-          }));
-          for (let row = 0; row < panel.row; row += 1) {
-            const arrowY = (yFor(row) + yFor(row + 1)) / 2;
-            svg.append(createElement("path", {
-              d: `M ${x} ${arrowY - 4} L ${x - 3} ${arrowY + 2} L ${x + 3} ${arrowY + 2} Z`,
-              class: "diagram-riser-arrow",
-            }));
-          }
-        }
-        const panelBottom = feedRowY + PANEL_HEIGHT / 2;
-        svg.append(createElement("line", {
-          x1: x,
-          y1: panelBottom,
-          x2: x,
-          y2: panelBottom + 9,
-          class: "diagram-feed-line",
-        }));
-        svg.append(createElement("circle", {
-          cx: x,
-          cy: panelBottom + 12,
-          r: 2.5,
-          class: "diagram-feed-marker",
-        }));
-      });
-    }
-
     function appendEdge({ from, to }, kind) {
       let x1 = xFor(from.column);
       let y1 = yFor(from.row);
@@ -204,7 +240,7 @@
         x1, y1, x2, y2,
         class: kind === "power" ? "diagram-edge diagram-edge-power" : "diagram-edge diagram-edge-data",
       }));
-      if (kind === "data") {
+      if (kind === "data" || kind === "power") {
         const length = Math.hypot(x2 - x1, y2 - y1);
         const directionX = (x2 - x1) / length;
         const directionY = (y2 - y1) / length;
@@ -214,13 +250,56 @@
         const perpendicularY = directionX * 2.5;
         svg.append(createElement("path", {
           d: `M ${x2} ${y2} L ${baseX + perpendicularX} ${baseY + perpendicularY} L ${baseX - perpendicularX} ${baseY - perpendicularY} Z`,
-          class: "diagram-arrow-data",
+          class: kind === "power" ? "diagram-arrow-power" : "diagram-arrow-data",
         }));
       }
     }
-    connections.edges.forEach((edge) => {
-      appendEdge(edge, "power");
-      appendEdge(edge, "data");
+    connections.edges.forEach((edge) => appendEdge(edge, "data"));
+    (powerRoutes.edges || []).forEach((edge) => appendEdge(edge, "power"));
+
+    (powerRoutes.segments || []).forEach((segment) => {
+      if (!powerRoutes.feedStarts.length || !segment.length) return;
+      const panel = segment[0];
+      const sourcePath = connections.powerPaths.find((path) => path.some(
+        (item) => item.column === panel.column && item.row === panel.row,
+      ));
+      const sourcePathIndex = sourcePath?.findIndex(
+        (item) => item.column === panel.column && item.row === panel.row,
+      ) ?? -1;
+      const next = segment[1] || sourcePath?.[sourcePathIndex + 1];
+      const previous = sourcePath?.[sourcePathIndex - 1];
+      let directionX = 0;
+      let directionY = -1;
+      if (next) {
+        directionX = Math.sign(next.column - panel.column);
+        directionY = Math.sign(next.row - panel.row);
+      } else if (previous) {
+        directionX = Math.sign(panel.column - previous.column);
+        directionY = Math.sign(panel.row - previous.row);
+      } else if (method === "horizontal") {
+        directionX = startPosition.endsWith("right") ? -1 : 1;
+        directionY = 0;
+      }
+      const centerX = xFor(panel.column);
+      const centerY = yFor(panel.row);
+      const halfExtent = directionX === 0 ? PANEL_HEIGHT / 2 : PANEL_WIDTH / 2;
+      const boundaryX = centerX - directionX * halfExtent;
+      const boundaryY = centerY - directionY * halfExtent;
+      const sourceX = boundaryX - directionX * 9;
+      const sourceY = boundaryY - directionY * 9;
+      svg.append(createElement("line", {
+        x1: sourceX + directionX * 3,
+        y1: sourceY + directionY * 3,
+        x2: boundaryX,
+        y2: boundaryY,
+        class: "diagram-feed-line",
+      }));
+      svg.append(createElement("circle", {
+        cx: sourceX,
+        cy: sourceY,
+        r: 2.5,
+        class: "diagram-feed-marker",
+      }));
     });
 
     const panelIndexes = new Map(connections.order.map((panel, index) => [`${panel.column},${panel.row}`, index + 1]));
@@ -249,20 +328,20 @@
     if (method === "custom") {
       svg.append(createElement("text", {
         x: width / 2,
-        y: height - (invalidFeedCount ? 20 : 4),
+        y: height - (!powerRoutes.valid ? 20 : 4),
         "text-anchor": "middle",
         class: "diagram-message",
       }, "사용자 지정 방식은 연결 위치 정보가 없어 패널 간 경로를 표시하지 않습니다."));
     }
-    if (invalidFeedCount) {
+    if (!powerRoutes.valid) {
       svg.append(createElement("text", {
         x: width / 2,
         y: height - 4,
         "text-anchor": "middle",
         class: "diagram-message diagram-message-error",
-      }, `전원 인입선은 패널 수(${connections.order.length}) 이하여야 하며 패널당 최대 1개입니다.`));
+      }, powerRoutes.reason));
     }
   }
 
-  window.PanelDiagram = { buildConnections, distributeFeedCount, render };
+  window.PanelDiagram = { buildConnections, buildPowerRoutes, render };
 })();

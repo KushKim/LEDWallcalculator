@@ -28,6 +28,8 @@ test("provides unique element IDs and loads required modules before the app", ()
   assert.match(html, /id="combined-connection-diagram"/);
   assert.match(html, /id="print-combined-connection-diagram"/);
   assert.match(html, /패널당 최대 1개/);
+  assert.match(html, /value="mixed"/);
+  assert.match(html, /혼합 계산/);
 });
 
 test("uses the calculated panel dimensions when drawing the checkerboard", () => {
@@ -41,6 +43,7 @@ test("uses the calculated panel dimensions when drawing the checkerboard", () =>
 test("ships phase migrations in order and includes them in backup/restore coverage", () => {
   const phase3 = fs.readFileSync(path.join(root, "supabase/migrations/003_phase3_calculators.sql"), "utf8");
   const phase4 = fs.readFileSync(path.join(root, "supabase/migrations/004_phase4_inventory.sql"), "utf8");
+  const phase5 = fs.readFileSync(path.join(root, "supabase/migrations/005_mixed_panels.sql"), "utf8");
   assert.match(phase3, /add column if not exists technical_settings/);
   assert.match(phase3, /create table if not exists public\.controller_models/);
   assert.match(phase4, /create table if not exists public\.inventory_items/);
@@ -49,4 +52,6 @@ test("ships phase migrations in order and includes them in backup/restore covera
   assert.match(phase4, /function public\.restore_full_backup/);
   assert.match(phase4, /^begin;/);
   assert.match(phase4, /commit;\s*$/);
+  assert.match(phase5, /panel_type_check/);
+  assert.match(phase5, /'mixed'/);
 });

@@ -34,8 +34,10 @@ vm.runInNewContext(source, { window, document });
 
 test("builds panel-to-panel edge counts for horizontal, vertical, and zigzag wiring", () => {
   const build = window.PanelDiagram.buildConnections;
-  assert.equal(build({ columns: 4, rows: 3, method: "horizontal" }).edges.length, 9);
-  assert.equal(build({ columns: 4, rows: 3, method: "vertical" }).edges.length, 8);
+  const horizontal = build({ columns: 4, rows: 3, method: "horizontal" });
+  const vertical = build({ columns: 4, rows: 3, method: "vertical" });
+  assert.equal(horizontal.edges.length, 9);
+  assert.equal(vertical.edges.length, 8);
 
   const zigzag = build({
     columns: 4,
@@ -49,8 +51,19 @@ test("builds panel-to-panel edge counts for horizontal, vertical, and zigzag wir
     JSON.parse(JSON.stringify(zigzag.order[0])),
     { column: 3, row: 2 },
   );
-  zigzag.edges.forEach(({ from, to }) => {
-    assert.equal(Math.abs(from.column - to.column) + Math.abs(from.row - to.row), 1);
+  [horizontal, vertical, zigzag].forEach((connections) => {
+    const incoming = new Map();
+    const outgoing = new Map();
+    connections.edges.forEach(({ from, to }) => {
+      assert.equal(Math.abs(from.column - to.column) + Math.abs(from.row - to.row), 1);
+      const fromKey = `${from.column},${from.row}`;
+      const toKey = `${to.column},${to.row}`;
+      outgoing.set(fromKey, (outgoing.get(fromKey) || 0) + 1);
+      incoming.set(toKey, (incoming.get(toKey) || 0) + 1);
+    });
+    [...incoming.values(), ...outgoing.values()].forEach((degree) => {
+      assert.ok(degree <= 1);
+    });
   });
 });
 
@@ -61,28 +74,50 @@ test("does not invent paths for custom wiring or render oversized diagrams", () 
   assert.equal(build({ columns: 0, rows: 3, method: "horizontal" }), null);
 });
 
-test("places at most one power infeed on each panel and rejects excess feeds", () => {
-  const { buildConnections, distributeFeedCount } = window.PanelDiagram;
-  const order = buildConnections({
+test("splits independent routes into straight, non-branching power segments", () => {
+  const { buildConnections, buildPowerRoutes } = window.PanelDiagram;
+  const connections = buildConnections({
     columns: 4,
     rows: 3,
-    method: "zigzag",
-  }).order;
+    method: "vertical",
+  });
+  const routes = buildPowerRoutes(connections.powerPaths, 4, 12);
+  assert.equal(routes.valid, true);
+  assert.equal(routes.feedStarts.length, 4);
+  assert.equal(routes.edges.length, 8);
+  routes.edges.forEach(({ from, to }) => {
+    assert.equal(from.column, to.column);
+    assert.equal(from.row, to.row + 1);
+  });
 
-  const feeds = distributeFeedCount(order, order.length);
-  assert.deepEqual(JSON.parse(JSON.stringify(feeds)), Array(12).fill(1));
-  assert.equal(distributeFeedCount(order, order.length + 1), null);
-  assert.equal(distributeFeedCount(order, 2.5), null);
+  const incoming = new Map();
+  const outgoing = new Map();
+  routes.edges.forEach(({ from, to }) => {
+    const fromKey = `${from.column},${from.row}`;
+    const toKey = `${to.column},${to.row}`;
+    outgoing.set(fromKey, (outgoing.get(fromKey) || 0) + 1);
+    incoming.set(toKey, (incoming.get(toKey) || 0) + 1);
+  });
+  [...incoming.values(), ...outgoing.values()].forEach((degree) => {
+    assert.ok(degree <= 1);
+  });
+  routes.feedStarts.forEach((start) => {
+    assert.equal(incoming.get(`${start.column},${start.row}`) || 0, 0);
+  });
+
+  assert.equal(buildPowerRoutes(connections.powerPaths, 1, 12).valid, false);
+  assert.equal(buildPowerRoutes(connections.powerPaths, 13, 12).valid, false);
+  assert.equal(buildPowerRoutes(connections.powerPaths, 2.5, 12).valid, false);
 });
 
-test("renders data, power, and upward risers together with one feed per panel", () => {
+test("renders directed vertical power paths without risers or branching", () => {
   const svg = new SvgElement();
   svg.id = "combined-connection-diagram";
   window.PanelDiagram.render(svg, {
     columns: 2,
-    rows: 2,
-    method: "horizontal",
-    feedCount: 4,
+    rows: 3,
+    method: "vertical",
+    feedCount: 2,
   });
 
   const elements = [];
@@ -94,19 +129,20 @@ test("renders data, power, and upward risers together with one feed per panel", 
   const countClass = (className) => elements
     .filter((element) => element.attributes.class?.split(" ").includes(className)).length;
   assert.equal(svg.attributes["aria-label"], "LED 패널 데이터·전원 통합 연결도");
-  assert.equal(countClass("diagram-edge-data"), 2);
-  assert.equal(countClass("diagram-edge-power"), 2);
-  assert.equal(countClass("diagram-arrow-data"), 2);
-  assert.equal(countClass("diagram-feed-marker"), 4);
-  assert.equal(countClass("diagram-power-riser"), 2);
-  assert.equal(countClass("diagram-riser-arrow"), 2);
+  assert.equal(countClass("diagram-edge-data"), 4);
+  assert.equal(countClass("diagram-edge-power"), 4);
+  assert.equal(countClass("diagram-arrow-data"), 4);
+  assert.equal(countClass("diagram-arrow-power"), 4);
+  assert.equal(countClass("diagram-feed-marker"), 2);
+  assert.equal(countClass("diagram-power-riser"), 0);
+  assert.equal(countClass("diagram-riser-arrow"), 0);
 
   const invalidSvg = new SvgElement();
   window.PanelDiagram.render(invalidSvg, {
     columns: 2,
-    rows: 1,
+    rows: 2,
     method: "horizontal",
-    feedCount: 3,
+    feedCount: 1,
   });
   const invalidElements = [];
   function collectInvalid(element) {
@@ -115,5 +151,5 @@ test("renders data, power, and upward risers together with one feed per panel", 
   }
   collectInvalid(invalidSvg);
   assert.equal(invalidElements.filter((element) => element.attributes.class === "diagram-feed-marker").length, 0);
-  assert.ok(invalidElements.some((element) => element.textContent.includes("패널당 최대 1개")));
+  assert.ok(invalidElements.some((element) => element.textContent.includes("독립 경로")));
 });
