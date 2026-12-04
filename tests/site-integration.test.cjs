@@ -41,6 +41,8 @@ test("uses the calculated panel dimensions when drawing the checkerboard", () =>
     app,
     /updateCheckerboard\(columns, rows, currentCalculation\.panelWidth \/ currentCalculation\.panelHeight\)/,
   );
+  assert.match(app, /rowDefinitions\.push\(\{ kind: "standard" \}\)/);
+  assert.match(app, /panelHeight = definition\.kind === "square"/);
 });
 
 test("ships phase migrations in order and includes them in backup/restore coverage", () => {

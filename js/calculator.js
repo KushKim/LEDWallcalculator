@@ -34,9 +34,9 @@
       standardPanelCount = columns * standardRows;
       squarePanelCount = columns * squareRows;
       panelCount = standardPanelCount + squarePanelCount;
-      rows = standardRows * 2 + squareRows;
-      panelHeight = 0.5;
-      panelPixelHeight = 128;
+      rows = standardRows + squareRows;
+      panelHeight = 1;
+      panelPixelHeight = 256;
       resolutionHeight = standardRows * 256 + squareRows * 128;
       installedHeight = standardRows + squareRows * 0.5;
       panelSize = "500 × 1000mm + 500 × 500mm";
@@ -80,7 +80,7 @@
       squarePanelCount,
       standardRows: panelType === "mixed" ? Math.floor(wallHeight - Number.EPSILON) : null,
       squareRows: panelType === "mixed"
-        ? Math.max(0, rows - Math.floor(wallHeight - Number.EPSILON) * 2)
+        ? Math.max(0, rows - Math.floor(wallHeight - Number.EPSILON))
         : null,
       squarePosition: panelType === "mixed" ? squarePosition : null,
     };

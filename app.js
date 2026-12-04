@@ -144,15 +144,16 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
   const maxWidth = 560;
   const maxHeight = 260;
   const isMixed = currentCalculation?.panelType === "mixed";
-  const cellSize = isMixed
-    ? Math.max(1, Math.min(maxWidth / columns, maxHeight / rows))
-    : null;
-  const cellHeight = isMixed
-    ? cellSize
+  const standardRows = isMixed ? (currentCalculation.standardRows || 0) : rows;
+  const squareRows = isMixed ? (currentCalculation.squareRows || 0) : 0;
+  const smallCellHeight = isMixed
+    ? Math.max(1, Math.min(maxWidth / columns, maxHeight / (standardRows * 2 + squareRows)))
     : Math.max(1, Math.min(maxWidth / (columns * panelAspectRatio), maxHeight / rows));
-  const cellWidth = isMixed ? cellSize : cellHeight * panelAspectRatio;
+  const cellWidth = isMixed ? smallCellHeight : smallCellHeight * panelAspectRatio;
   const width = Math.max(1, Math.round(columns * cellWidth));
-  const height = Math.max(1, Math.round(rows * cellHeight));
+  const height = isMixed
+    ? Math.round((standardRows * 2 + squareRows) * smallCellHeight)
+    : Math.round(rows * smallCellHeight);
   const pixelRatio = window.devicePixelRatio || 1;
 
   checkerboard.width = Math.round(width * pixelRatio);
@@ -162,173 +163,84 @@ function updateCheckerboard(columns, rows, panelAspectRatio) {
   checkerboardContext.clearRect(0, 0, width, height);
 
   if (isMixed) {
-    const squareRow = currentCalculation.squarePosition === "top" ? 0 : rows - 1;
-    for (let row = 0; row < rows; row += 1) {
+    const rowDefinitions = [];
+    if (currentCalculation.squarePosition === "top" && squareRows > 0) rowDefinitions.push({ kind: "square" });
+    for (let index = 0; index < standardRows; index += 1) rowDefinitions.push({ kind: "standard" });
+    if (currentCalculation.squarePosition === "bottom" && squareRows > 0) rowDefinitions.push({ kind: "square" });
+
+    let y = 0;
+    let standardPanelNumber = 1;
+    let squarePanelNumber = currentCalculation.standardPanelCount + 1;
+    rowDefinitions.forEach((definition, rowIndex) => {
+      const panelHeight = definition.kind === "square" ? smallCellHeight : smallCellHeight * 2;
       for (let column = 0; column < columns; column += 1) {
-        const squareCell = row === squareRow;
-        checkerboardContext.fillStyle = squareCell
-          ? ((row + column) % 2 === 0 ? "#f0d99a" : "#c9a84d")
-          : ((row + column) % 2 === 0 ? "#e5eaff" : "#526fe7");
-        checkerboardContext.fillRect(
-          column * cellWidth,
-          row * cellHeight,
-          Math.ceil(cellWidth),
-          Math.ceil(cellHeight),
-        );
-      }
-    }
-  } else {
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) {
-        checkerboardContext.fillStyle = (row + column) % 2 === 0 ? "#e5eaff" : "#526fe7";
-        checkerboardContext.fillRect(
-          column * cellWidth,
-          row * cellHeight,
-          Math.ceil(cellWidth),
-          Math.ceil(cellHeight),
-        );
-      }
-    }
-  }
-
-  const allocation = currentCalculation ? calculateCurrentPortAllocation() : null;
-  if (allocation?.valid) {
-    allocation.tiles.forEach((tile) => {
-      const x = tile.column * cellWidth;
-      const y = tile.row * cellHeight;
-      const tileWidth = tile.columns * cellWidth;
-      const tileHeight = tile.rows * cellHeight;
-      checkerboardContext.fillStyle = `${tile.color}99`;
-      checkerboardContext.fillRect(x, y, tileWidth, tileHeight);
-      if (cellHeight >= 16) {
-        checkerboardContext.fillStyle = "#fff";
-        checkerboardContext.font = `600 ${Math.max(9, Math.min(14, cellHeight * 0.3))}px sans-serif`;
-        checkerboardContext.textAlign = "center";
-        checkerboardContext.textBaseline = "middle";
-        checkerboardContext.fillText(`P${tile.port}`, x + tileWidth / 2, y + tileHeight / 2);
-      }
-    });
-  }
-
-  checkerboardContext.strokeStyle = "rgba(255, 255, 255, 0.82)";
-  checkerboardContext.lineWidth = Math.max(1, Math.min(1.5, cellHeight * 0.035));
-  for (let column = 0; column <= columns; column += 1) {
-    const x = Math.round(column * cellWidth) + 0.5;
-    checkerboardContext.beginPath();
-    checkerboardContext.moveTo(x, 0);
-    checkerboardContext.lineTo(x, height);
-    checkerboardContext.stroke();
-  }
-  for (let row = 0; row <= rows; row += 1) {
-    const y = Math.round(row * cellHeight) + 0.5;
-    checkerboardContext.beginPath();
-    checkerboardContext.moveTo(0, y);
-    checkerboardContext.lineTo(width, y);
-    checkerboardContext.stroke();
-  }
-
-  if (isMixed) {
-    const squareRow = currentCalculation.squarePosition === "top" ? 0 : rows - 1;
-    checkerboardContext.strokeStyle = "#40548f";
-    checkerboardContext.lineWidth = Math.max(1.5, Math.min(2.5, cellWidth * 0.08));
-    for (let column = 0; column < columns; column += 1) {
-      const x = Math.round(column * cellWidth) + 0.5;
-      const panelWidth = Math.max(1, Math.round(cellWidth));
-      if (squareRow === 0) {
+        const colorIndex = rowIndex + column;
+        checkerboardContext.fillStyle = definition.kind === "square"
+          ? (colorIndex % 2 === 0 ? "#f0d99a" : "#c9a84d")
+          : (colorIndex % 2 === 0 ? "#e5eaff" : "#526fe7");
+        checkerboardContext.fillRect(column * cellWidth, y, Math.ceil(cellWidth), Math.ceil(panelHeight));
+        checkerboardContext.strokeStyle = "#40548f";
+        checkerboardContext.lineWidth = 1.5;
         checkerboardContext.strokeRect(
-          x,
-          Math.round(squareRow * cellHeight) + 0.5,
-          panelWidth,
-          Math.round(cellHeight),
-        );
-      } else {
-        checkerboardContext.strokeRect(
-          x,
-          Math.round(squareRow * cellHeight) + 0.5,
-          panelWidth,
-          Math.round(cellHeight),
+          column * cellWidth + 0.5,
+          y + 0.5,
+          Math.max(1, cellWidth - 1),
+          Math.max(1, panelHeight - 1),
         );
       }
-    }
-    const standardStartRow = squareRow === 0 ? 1 : 0;
-    for (let row = standardStartRow; row + 1 < rows; row += 2) {
-      for (let column = 0; column < columns; column += 1) {
-        const x = Math.round(column * cellWidth) + 0.5;
-        const y = Math.round(row * cellHeight) + 0.5;
-        checkerboardContext.strokeRect(
-          x,
-          y,
-          Math.max(1, Math.round(cellWidth)),
-          Math.max(1, Math.round(cellHeight * 2)),
-        );
-      }
-    }
-  }
-
-  if (isMixed && currentCalculation?.panelCount <= 2000) {
-    const squareRow = currentCalculation.squarePosition === "top" ? 0 : rows - 1;
-    let number = 1;
-    const [vertical, horizontal] = (document.querySelector("#signal-start")?.value || "top-left").split("-");
-    const startRight = horizontal === "right";
-    const startBottom = vertical === "bottom";
-    const zigzag = document.querySelector("#signal-routing")?.value === "zigzag";
-    for (let line = 0; line < rows; line += 1) {
-      const actualRow = startBottom ? rows - line - 1 : line;
-      if (actualRow === squareRow) continue;
-      const reverse = zigzag && line % 2 === 1;
-      const rightToLeft = startRight !== reverse;
-      for (let step = 0; step < columns; step += 1) {
-        const actualColumn = rightToLeft ? columns - step - 1 : step;
-        if (actualRow % 2 === 0 && actualRow + 1 < rows && actualRow + 1 !== squareRow) {
+      if (currentCalculation?.panelCount <= 2000) {
+        for (let column = 0; column < columns; column += 1) {
+          const number = definition.kind === "square"
+            ? squarePanelNumber + column
+            : standardPanelNumber + column;
           checkerboardContext.fillStyle = "#182033";
-          checkerboardContext.font = `600 ${Math.max(8, Math.min(12, cellHeight * 0.22))}px sans-serif`;
+          checkerboardContext.font = `600 ${Math.max(8, Math.min(12, panelHeight * 0.22))}px sans-serif`;
           checkerboardContext.textAlign = "center";
           checkerboardContext.textBaseline = "middle";
           checkerboardContext.fillText(
             String(number),
-            (actualColumn + 0.5) * cellWidth,
-            (actualRow + 1) * cellHeight,
+            (column + 0.5) * cellWidth,
+            y + panelHeight / 2,
           );
-          number += 1;
         }
       }
-    }
-    const squareNumberStart = currentCalculation.standardPanelCount + 1;
-    for (let column = 0; column < columns; column += 1) {
-      const actualColumn = startRight ? columns - column - 1 : column;
-      checkerboardContext.fillStyle = "#182033";
-      checkerboardContext.font = `600 ${Math.max(8, Math.min(12, cellHeight * 0.22))}px sans-serif`;
-      checkerboardContext.textAlign = "center";
-      checkerboardContext.textBaseline = "middle";
-      checkerboardContext.fillText(
-        String(squareNumberStart + column),
-        (actualColumn + 0.5) * cellWidth,
-        (squareRow + 0.5) * cellHeight,
-      );
-    }
-  } else if (currentCalculation?.panelCount <= 2000 && cellHeight >= 17 && cellWidth >= 22) {
-    const [vertical, horizontal] = (document.querySelector("#signal-start")?.value || "top-left").split("-");
-    const startRight = horizontal === "right";
-    const startBottom = vertical === "bottom";
-    const zigzag = document.querySelector("#signal-routing")?.value === "zigzag";
-    let number = 1;
-    for (let line = 0; line < rows; line += 1) {
-      const actualRow = startBottom ? rows - line - 1 : line;
-      const reverse = zigzag && line % 2 === 1;
-      const rightToLeft = startRight !== reverse;
-      for (let step = 0; step < columns; step += 1) {
-        const actualColumn = rightToLeft ? columns - step - 1 : step;
-        checkerboardContext.fillStyle = "#182033";
-        checkerboardContext.font = `600 ${Math.max(8, Math.min(12, cellHeight * 0.22))}px sans-serif`;
-        checkerboardContext.textAlign = "center";
-        checkerboardContext.textBaseline = "middle";
-        checkerboardContext.fillText(
-          String(number),
-          (actualColumn + 0.5) * cellWidth,
-          (actualRow + 0.5) * cellHeight,
-        );
-        number += 1;
+      if (definition.kind === "square") squarePanelNumber += columns;
+      else standardPanelNumber += columns;
+      y += panelHeight;
+    });
+  } else {
+    const cellHeight = smallCellHeight;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        checkerboardContext.fillStyle = (row + column) % 2 === 0 ? "#e5eaff" : "#526fe7";
+        checkerboardContext.fillRect(column * cellWidth, row * cellHeight, Math.ceil(cellWidth), Math.ceil(cellHeight));
       }
+    }
+    const allocation = currentCalculation ? calculateCurrentPortAllocation() : null;
+    if (allocation?.valid) {
+      allocation.tiles.forEach((tile) => {
+        const x = tile.column * cellWidth;
+        const y = tile.row * cellHeight;
+        const tileWidth = tile.columns * cellWidth;
+        const tileHeight = tile.rows * cellHeight;
+        checkerboardContext.fillStyle = `${tile.color}99`;
+        checkerboardContext.fillRect(x, y, tileWidth, tileHeight);
+      });
+    }
+    checkerboardContext.strokeStyle = "rgba(255, 255, 255, 0.82)";
+    for (let column = 0; column <= columns; column += 1) {
+      const x = Math.round(column * cellWidth) + 0.5;
+      checkerboardContext.beginPath();
+      checkerboardContext.moveTo(x, 0);
+      checkerboardContext.lineTo(x, height);
+      checkerboardContext.stroke();
+    }
+    for (let row = 0; row <= rows; row += 1) {
+      const y = Math.round(row * cellHeight) + 0.5;
+      checkerboardContext.beginPath();
+      checkerboardContext.moveTo(0, y);
+      checkerboardContext.lineTo(width, y);
+      checkerboardContext.stroke();
     }
   }
   const printCanvas = document.querySelector("#print-checkerboard");
@@ -460,6 +372,7 @@ function resetTechnicalSettings() {
 
 function calculateCurrentPortAllocation() {
   if (!currentCalculation) return null;
+  if (currentCalculation.panelType === "mixed") return null;
   const model = controllerModels.find((item) => item.id === selectedControllerModelId);
   if (!model) return null;
   const panelPixelHeight = currentCalculation.panelType === "standard" ? 256 : 128;

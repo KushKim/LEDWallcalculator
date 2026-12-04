@@ -53,6 +53,7 @@ test("fills a decimal wall height with standard panels and a square residual ban
     squarePosition: "bottom",
   });
   assert.equal(bottom.columns, 19);
+  assert.equal(bottom.rows, 8);
   assert.equal(bottom.standardRows, 7);
   assert.equal(bottom.squareRows, 1);
   assert.equal(bottom.standardPanelCount, 133);
